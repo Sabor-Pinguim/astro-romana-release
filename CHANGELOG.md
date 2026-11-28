@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.8] - 2026-11-28
+
+### Fixed
+- **GitHub Pages deployment reliability (`.github/workflows/site-artifact.yml`):** Split `build` and `deploy` into separate jobs (`needs: build`) and set `cancel-in-progress: false` so the `github-pages` artifact is always fully committed before `actions/deploy-pages@v4` runs.
+
 ## [1.12.7] - 2026-11-28
 
 ### Changed
