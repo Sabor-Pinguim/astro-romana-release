@@ -227,12 +227,25 @@ function buildBody(avatar, visorMaterial) {
     }
 
     // Hand: gauntlet cuff, thick EVA padded palm, articulated finger mitt, thumb.
+    // The LEFT glove also has a "horns" morph target (index and little finger up, the middle
+    // fingers curled under the thumb) for the pose_horns clip; at rest the two fingers hide
+    // inside the palm. The morph adds no mesh, only 24 triangles.
+    const horns = suffix === 'L' ? (t) => ({ morph: { horns: t } }) : () => ({});
+    const hidden = { p: [0, -0.07, 0], s: [0.05, 0.05, 0.05] };
     P(`Hand_${suffix}`)
       .add('Glove', cyl(0.068, 0.062, 0.048, 8), { p: [0, -0.018, 0] })
       .add('Glove', box(0.092, 0.095, 0.106), { p: [0, -0.07, 0.002] })
-      .add('Glove', box(0.088, 0.064, 0.094), { p: [0, -0.135, 0.012], r: [12, 0, 0] })
-      .add('GloveTip', box(0.09, 0.028, 0.096), { p: [0, -0.172, 0.02], r: [12, 0, 0] })
-      .add('Glove', box(0.034, 0.064, 0.038), { p: [-side * 0.048, -0.078, 0.042], r: [8, 0, side * 14] });
+      .add('Glove', box(0.088, 0.064, 0.094), { p: [0, -0.135, 0.012], r: [12, 0, 0] },
+        horns({ p: [0, -0.112, 0.04], r: [95, 0, 0], s: [0.46, 1, 0.9] }))
+      .add('GloveTip', box(0.09, 0.028, 0.096), { p: [0, -0.172, 0.02], r: [12, 0, 0] },
+        horns({ p: [0, -0.1, 0.078], r: [95, 0, 0], s: [0.46, 1, 1] }))
+      .add('Glove', box(0.034, 0.064, 0.038), { p: [-side * 0.048, -0.078, 0.042], r: [8, 0, side * 14] },
+        horns({ p: [-side * 0.012, -0.102, 0.072], r: [8, 0, side * 72] }));
+    if (suffix === 'L') {
+      P('Hand_L')
+        .add('Glove', box(0.026, 0.11, 0.03), hidden, horns({ p: [-0.042, -0.16, 0.012], r: [12, 0, -16] }))
+        .add('Glove', box(0.024, 0.092, 0.028), hidden, horns({ p: [0.044, -0.15, 0.012], r: [12, 0, 18] }));
+    }
 
     // Upper leg: bellowed thigh (offset outward to avoid inner-thigh clipping), cargo pocket, quilted knee pad.
     P(`UpperLeg_${suffix}`)

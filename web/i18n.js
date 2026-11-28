@@ -93,7 +93,12 @@
     if (fb === undefined) return opts?.defaultValue ?? key;
     return typeof fb === 'string' ? interpolate(fb, opts) : fb;
   }
+  // On a touch screen (web/input-mode.js) a text with a `<key>_touch` variant shows that one instead: the same
+  // instruction without keyboard keys ("tap" for "click"). Desktop keeps the key hints.
+  const has = key => lookup(locales[currentLang]?.translation, key) !== undefined || lookup(locales[fallbackLng]?.translation, key) !== undefined;
+  const forInput = key => (typeof key === 'string' && window.ASTRO_INPUT?.touch && has(`${key}_touch`) ? `${key}_touch` : key);
   function t(key, opts) {
+    key = forInput(key);
     track(key);
     const out = resolve(key, opts);
     return pseudo && out !== key ? deepPseudo(out, keptValues(opts)) : out;
@@ -132,6 +137,11 @@
     window.dispatchEvent(new CustomEvent('astro:lang', { detail: { language: target } }));
     return target;
   }
+  // Switching between keyboard and touch re-renders the texts the same way a language change does.
+  window.addEventListener('astro:input', () => {
+    applyDOM();
+    window.dispatchEvent(new CustomEvent('astro:lang', { detail: { language: currentLang } }));
+  });
 
   const languages = Object.values(locales).map(pack => pack._meta).filter(Boolean);
 

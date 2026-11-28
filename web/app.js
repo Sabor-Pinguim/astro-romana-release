@@ -3586,12 +3586,12 @@
     // -------------------------------------------------------------------------
     // PHASE 7: MARS SURFACE EXPLORATION
     // -------------------------------------------------------------------------
-    function startSurface() {
+    function startSurface(opts = {}) {
       flight.design ||= captureDesign();
       surf.active = true;
       surf.departing = false;
       surf.rushWarned = false;
-      surf.timerSec = difficulty[state.difficulty].surfaceS;
+      surf.timerSec = (Number.isFinite(opts?.timerSec) && opts.timerSec > 0) ? opts.timerSec : difficulty[state.difficulty].surfaceS;
       // Solo: starts on Helena (commander) and the player can switch freely among all 4 crew members (1–4). In a room, each player starts on their chosen seat.
       surf.activeCrew = net.mode !== 'solo' ? (net.seat || crew[0].id) : crew[0].id;
       surf.completed = new Set();
@@ -4218,7 +4218,7 @@
   // Shared with the 3D modules below.
   function renderBadge(){const lv=LV(),s=lv.surfaceS,badge=$('#modifier-badge');badge.textContent=`${lv.label.toUpperCase()} · ${t('lobby.badge',{budget:money(budgetOf(state.difficulty)),time:formatSurfaceClock(s),rules:lv.rules})}`;badge.title=lv.about;}
   window.ASTRO_ART={RAMPS,PLANETS};
-  window.ASTRO={state,crew,sites:SITES_INFO,selectSite,setDifficulty:id=>{if(difficulty[id])setDifficulty(id);},setLobbyStep,toast,show:showScreen,showScreen,land:()=>SIM.startSurface(),jumpCockpit:step=>SIM.jumpCockpit(step),jumpMarsOrbit:seed=>SIM.jumpMarsOrbit(seed),jumpResults:()=>SIM.jumpResults(),launchPad:()=>window.ASTRO_LAUNCHPAD?.({ok:true,accel:1.4}),data:()=>DATA,selectedKey:()=>moduleKey(state.sel),select:(key,tab)=>selectModule(key,tab),wizard:{open:(step=0)=>setWizardOpen(true,{step,gesture:true}),close:()=>setWizardOpen(false),goTo:step=>setWizardStep(step),isOpen:()=>wizardState.open},CREW_MODELS,COCKPIT_MODEL};
+  window.ASTRO={state,crew,sites:SITES_INFO,selectSite,setDifficulty:id=>{if(difficulty[id])setDifficulty(id);},setLobbyStep,toast,show:showScreen,showScreen,land:opts=>SIM.startSurface(opts),surfaceDuration:()=>difficulty[state.difficulty]?.surfaceS??180,jumpCockpit:step=>SIM.jumpCockpit(step),jumpMarsOrbit:seed=>SIM.jumpMarsOrbit(seed),jumpResults:()=>SIM.jumpResults(),launchPad:()=>window.ASTRO_LAUNCHPAD?.({ok:true,accel:1.4}),data:()=>DATA,selectedKey:()=>moduleKey(state.sel),select:(key,tab)=>selectModule(key,tab),wizard:{open:(step=0)=>setWizardOpen(true,{step,gesture:true}),close:()=>setWizardOpen(false),goTo:step=>setWizardStep(step),isOpen:()=>wizardState.open},CREW_MODELS,COCKPIT_MODEL};
   // ---- Multiplayer: lobby, screens and the shared planner (docs/multiplayer.md, items 1–4; 5–7 live in SIM) ------
   // The host sends the mission setup (state 'setup') whenever it changes; guests copy it. Only what everyone must
   // agree on travels: the selection, the tab and the open details stay on each screen.

@@ -134,6 +134,7 @@ multiplayer/            servidor de salas (Node + ws), cliente RoomClient, pági
 | Código, identificadores, nomes de nós, arquivos e commits | Inglês |
 
 - **Validar a tradução:** `npm run i18n:check` (chaves e placeholders iguais nos 3 idiomas, chaves usadas no código) e `npm run i18n:audit` (telas em en/pt/es e em pseudo-localização, `index.html?pseudo`). Texto que o código preenche leva `data-i18n-dynamic` no HTML; nome próprio, `translate="no"`; exceção proposital no código, `// i18n-ok`.
+- **Teclado × toque:** texto que cita teclas (ou "clique") ganha a variante `<chave>_touch`, sem teclas, que o `t()` usa na tela de toque; `<kbd>` some sozinho. O modo vem de `web/input-mode.js` (troca na hora entre toque e teclado; `?input=touch` força).
 
 ---
 
@@ -165,7 +166,7 @@ multiplayer/            servidor de salas (Node + ws), cliente RoomClient, pági
 - [ ] O gerador que você tocou passa sem ✘: `npm run models` (e o visualizador abre sem erros), `npm run audio`, `npm run terrain`.
 - [ ] `npm run check` passa (lint só de bugs, imports das ferramentas, versão e traduções). O CI (`.github/workflows/ci.yml`) roda o mesmo a cada push, mais os testes do servidor e o `npm run web:smoke`.
 - [ ] Se tocou na página: `npm run web:smoke` (uma missão de ponta a ponta, sem erros) e `npm run web:audit:mobile` (os tamanhos da seção 4).
-- [ ] Mudou a aparência, os textos ou os controles de um minigame ou de uma etapa do cockpit: regrave o clipe do guia nos 3 idiomas (`npm run web:clips -- --only <id>`) e ajuste o piloto dele em `tools/web/minigame-clips/` se a jogada mudou.
+- [ ] Mudou a aparência, os textos ou os controles de um minigame ou de uma etapa do cockpit: regrave o clipe do guia nos 3 idiomas e nas duas versões (`npm run web:clips -- --only <id>` e o mesmo com `--input touch`) e ajuste o piloto dele em `tools/web/minigame-clips/` se a jogada mudou.
 - [ ] Nunca chame um local de `t` num script da página: ele esconde o helper de tradução (a regra `astro/no-shadow-t` do lint barra).
 - [ ] `npm run i18n:check` passa, se você tocou em textos vistos pelo jogador.
 - [ ] Nenhum número apresentado como real ficou sem fonte.

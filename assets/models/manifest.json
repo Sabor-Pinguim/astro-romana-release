@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-27T13:52:55.780Z",
+  "generatedAt": "2026-11-28T18:49:28.952Z",
   "generator": "tools/modeling/build-avatars.mjs",
   "conventions": {
     "units": "meters",
@@ -30,7 +30,45 @@
       "salute",
       "action_loop"
     ],
-    "fxAnchorPrefix": "FX_"
+    "fxAnchorPrefix": "FX_",
+    "duoPoses": {
+      "duo_frame": {
+        "a": {
+          "x": -0.2,
+          "z": 0.3,
+          "yaw": 0
+        },
+        "b": {
+          "x": 0.55,
+          "z": -0.55,
+          "yaw": 0
+        }
+      },
+      "duo_lean": {
+        "a": {
+          "x": 0.22,
+          "z": 0.3,
+          "yaw": 0
+        },
+        "b": {
+          "x": -0.48,
+          "z": -0.35,
+          "yaw": 15
+        }
+      },
+      "duo_cross": {
+        "a": {
+          "x": -0.26,
+          "z": 0.16,
+          "yaw": 40
+        },
+        "b": {
+          "x": 0.34,
+          "z": -0.22,
+          "yaw": -40
+        }
+      }
+    }
   },
   "fxPresets": {
     "thrust": {
@@ -353,7 +391,16 @@
         "walk_loop": "Caminhada em baixa gravidade",
         "wave": "Aceno",
         "salute": "Continência",
-        "action_loop": "Usa a chave de fenda para ajustar um painel de manutenção da nave"
+        "action_loop": "Usa a chave de fenda para ajustar um painel de manutenção da nave",
+        "pose_reach": "Pose: avanço com a mão estendida",
+        "pose_horns": "Pose: base larga, antebraço erguido ao lado do capacete",
+        "pose_lean": "Pose: inclinado para trás com os braços abertos",
+        "duo_frame_a": "Pose em dupla (frente): enquadra com as mãos",
+        "duo_frame_b": "Pose em dupla (atrás): repete o enquadramento em eco",
+        "duo_lean_a": "Pose em dupla (frente): recostada, mão no queixo",
+        "duo_lean_b": "Pose em dupla (atrás): debruçado sobre o parceiro",
+        "duo_cross_a": "Pose em dupla (esquerda, à frente): punho de fora erguido com o cotovelo dobrado",
+        "duo_cross_b": "Pose em dupla (direita, atrás): punho de fora erguido reto, mão na aba do capacete"
       },
       "fx": [
         {
@@ -382,9 +429,9 @@
         "triangles": 3000
       },
       "stats": {
-        "triangles": 2952,
+        "triangles": 2976,
         "meshes": 49,
-        "bytes": 296424
+        "bytes": 406456
       }
     },
     {
@@ -425,7 +472,16 @@
         "walk_loop": "Caminhada em baixa gravidade",
         "wave": "Aceno",
         "salute": "Continência",
-        "action_loop": "Segura o computador portátil de campo e digita comandos de diagnóstico"
+        "action_loop": "Segura o computador portátil de campo e digita comandos de diagnóstico",
+        "pose_reach": "Pose: avanço com a mão estendida",
+        "pose_horns": "Pose: base larga, antebraço erguido ao lado do capacete",
+        "pose_lean": "Pose: inclinado para trás com os braços abertos",
+        "duo_frame_a": "Pose em dupla (frente): enquadra com as mãos",
+        "duo_frame_b": "Pose em dupla (atrás): repete o enquadramento em eco",
+        "duo_lean_a": "Pose em dupla (frente): recostada, mão no queixo",
+        "duo_lean_b": "Pose em dupla (atrás): debruçado sobre o parceiro",
+        "duo_cross_a": "Pose em dupla (esquerda, à frente): punho de fora erguido com o cotovelo dobrado",
+        "duo_cross_b": "Pose em dupla (direita, atrás): punho de fora erguido reto, mão na aba do capacete"
       },
       "fx": [
         {
@@ -447,9 +503,9 @@
         "triangles": 3000
       },
       "stats": {
-        "triangles": 2936,
+        "triangles": 2960,
         "meshes": 50,
-        "bytes": 295684
+        "bytes": 405716
       }
     },
     {
@@ -490,7 +546,16 @@
         "walk_loop": "Caminhada em baixa gravidade",
         "wave": "Aceno",
         "salute": "Continência",
-        "action_loop": "Agacha para alinhar uma antena portátil de solo"
+        "action_loop": "Agacha para alinhar uma antena portátil de solo",
+        "pose_reach": "Pose: avanço com a mão estendida",
+        "pose_horns": "Pose: base larga, antebraço erguido ao lado do capacete",
+        "pose_lean": "Pose: inclinado para trás com os braços abertos",
+        "duo_frame_a": "Pose em dupla (frente): enquadra com as mãos",
+        "duo_frame_b": "Pose em dupla (atrás): repete o enquadramento em eco",
+        "duo_lean_a": "Pose em dupla (frente): recostada, mão no queixo",
+        "duo_lean_b": "Pose em dupla (atrás): debruçado sobre o parceiro",
+        "duo_cross_a": "Pose em dupla (esquerda, à frente): punho de fora erguido com o cotovelo dobrado",
+        "duo_cross_b": "Pose em dupla (direita, atrás): punho de fora erguido reto, mão na aba do capacete"
       },
       "fx": [
         {
@@ -519,9 +584,9 @@
         "triangles": 3000
       },
       "stats": {
-        "triangles": 2972,
+        "triangles": 2996,
         "meshes": 50,
-        "bytes": 297004
+        "bytes": 407036
       }
     },
     {
@@ -558,7 +623,16 @@
         "walk_loop": "Caminhada em baixa gravidade",
         "wave": "Aceno",
         "salute": "Continência",
-        "action_loop": "Agachando para coletar amostra (poeira na pá)"
+        "action_loop": "Agachando para coletar amostra (poeira na pá)",
+        "pose_reach": "Pose: avanço com a mão estendida",
+        "pose_horns": "Pose: base larga, antebraço erguido ao lado do capacete",
+        "pose_lean": "Pose: inclinado para trás com os braços abertos",
+        "duo_frame_a": "Pose em dupla (frente): enquadra com as mãos",
+        "duo_frame_b": "Pose em dupla (atrás): repete o enquadramento em eco",
+        "duo_lean_a": "Pose em dupla (frente): recostada, mão no queixo",
+        "duo_lean_b": "Pose em dupla (atrás): debruçado sobre o parceiro",
+        "duo_cross_a": "Pose em dupla (esquerda, à frente): punho de fora erguido com o cotovelo dobrado",
+        "duo_cross_b": "Pose em dupla (direita, atrás): punho de fora erguido reto, mão na aba do capacete"
       },
       "fx": [
         {
@@ -587,9 +661,9 @@
         "triangles": 3000
       },
       "stats": {
-        "triangles": 2892,
+        "triangles": 2916,
         "meshes": 50,
-        "bytes": 291312
+        "bytes": 401344
       }
     },
     {
@@ -622,7 +696,16 @@
         "walk_loop": "Caminhada em baixa gravidade",
         "wave": "Aceno",
         "salute": "Continência",
-        "action_loop": "Bate a régua na palma da mão esquerda, como uma professora"
+        "action_loop": "Bate a régua na palma da mão esquerda, como uma professora",
+        "pose_reach": "Pose: avanço com a mão estendida",
+        "pose_horns": "Pose: base larga, antebraço erguido ao lado do capacete",
+        "pose_lean": "Pose: inclinado para trás com os braços abertos",
+        "duo_frame_a": "Pose em dupla (frente): enquadra com as mãos",
+        "duo_frame_b": "Pose em dupla (atrás): repete o enquadramento em eco",
+        "duo_lean_a": "Pose em dupla (frente): recostada, mão no queixo",
+        "duo_lean_b": "Pose em dupla (atrás): debruçado sobre o parceiro",
+        "duo_cross_a": "Pose em dupla (esquerda, à frente): punho de fora erguido com o cotovelo dobrado",
+        "duo_cross_b": "Pose em dupla (direita, atrás): punho de fora erguido reto, mão na aba do capacete"
       },
       "fx": [
         {
@@ -646,7 +729,7 @@
       "stats": {
         "triangles": 2368,
         "meshes": 26,
-        "bytes": 234268
+        "bytes": 332780
       }
     }
   ],

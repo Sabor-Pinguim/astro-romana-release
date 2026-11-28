@@ -1,7 +1,8 @@
 // "How to solve" tutorial popup for all 21 science experiments and 4 cockpit flight stages.
 // Auto-opens once per minigame (persisted in localStorage), toggles via "?", and pauses task/mission timers while open.
 // Shows the clip recorded from the real game in the player's language, assets/minigames/<lang>/<id>.gif (npm run
-// web:clips; English when that language has none), at its own aspect
+// web:clips; English when that language has none; on a touch screen the touch recording in <lang>/touch/ first,
+// npm run web:clips -- --input touch), at its own aspect
 // ratio; with reduced motion it waits on its first frame behind a play button. Without a clip: an animated SVG of
 // the mechanic.
 (() => {
@@ -9,6 +10,9 @@
 
   const STORAGE_KEY = 'astro-romana-minigame-guides-seen';
   const CLIP_LANGS = ['en', 'pt', 'es']; // folders of assets/minigames/
+  // TODO (docs/mobile-responsiveness.md, Pendências): turn on once the touch take is recorded
+  // (npm run web:clips -- --input touch); until then touch screens show the keyboard clip.
+  const TOUCH_CLIPS = false;
   const COCKPIT_GUIDES = {
     'cockpit-ascent': { fileId: 'cockpit-ascent', key: 'ascent', mechanic: 'piloting' },
     'cockpit-cabin-dock': { fileId: 'cockpit-cabin-dock', key: 'cabinDock', mechanic: 'piloting' },
@@ -287,7 +291,9 @@
     const r = pop._refs;
     // The clip in the player's language (assets/minigames/<lang>/<id>.gif), else the English one.
     const lang = CLIP_LANGS.includes(window.ASTRO_I18N?.language) ? window.ASTRO_I18N.language : 'en';
-    const clipKey = `${lang}/${data.fileId}`, prevClipKey = pop.dataset.guideClip;
+    // On a touch screen (web/input-mode.js) the clip recorded with taps and touch texts (<lang>/touch/) comes first.
+    const touchClip = TOUCH_CLIPS && !!window.ASTRO_INPUT?.touch;
+    const clipKey = `${lang}/${touchClip ? 'touch/' : ''}${data.fileId}`, prevClipKey = pop.dataset.guideClip;
     pop.dataset.guideId = data.id;
     pop.dataset.guideClip = clipKey;
     pop.dataset.mech = data.mechanic;
@@ -311,7 +317,12 @@
     r.playBtn.title = r.playBtn.getAttribute('aria-label');
     if (prevClipKey !== clipKey) {
       const targetKey = clipKey;
-      const sources = [...new Set([`assets/minigames/${lang}/${data.fileId}.gif`, `assets/minigames/en/${data.fileId}.gif`])];
+      const sources = [...new Set([
+        ...(touchClip ? [`assets/minigames/${lang}/touch/${data.fileId}.gif`] : []),
+        `assets/minigames/${lang}/${data.fileId}.gif`,
+        ...(touchClip ? [`assets/minigames/en/touch/${data.fileId}.gif`] : []),
+        `assets/minigames/en/${data.fileId}.gif`,
+      ])];
       let idx = 0;
       const noClip = () => {
         r.img.hidden = true; r.still.hidden = true; r.playBtn.hidden = true;

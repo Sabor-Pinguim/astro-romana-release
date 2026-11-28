@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createAvatar, PIVOT_NAMES } from './lib/avatar.mjs';
 import { buildClip, idlePose, walkPose, wavePose, salutePose } from './lib/animations.mjs';
+import { POSES, POSE_TIMING, DUO_LAYOUT } from './lib/poses.mjs';
 import { FX_PRESETS } from './lib/fx-presets.mjs';
 import characters from './characters/index.mjs';
 
@@ -60,6 +61,8 @@ async function buildCharacter(character, exporter) {
   avatar.anchor('FX_Foot_R', 'Foot_R', { p: [0, -0.11, 0.04] }, footDust);
 
   const root = avatar.finish();
+  // The game reads where each partner of a duo pose stands from the GLB itself (glTF extras).
+  root.userData.duoPoses = DUO_LAYOUT;
 
   const clips = [
     buildClip(avatar, 'idle_loop', { duration: 3.0, samples: 12, pose: idlePose }),
@@ -67,6 +70,7 @@ async function buildCharacter(character, exporter) {
     buildClip(avatar, 'wave', { duration: 2.2, samples: 33, pose: wavePose }),
     buildClip(avatar, 'salute', { duration: 2.2, samples: 33, pose: salutePose }),
     buildClip(avatar, 'action_loop', character.action),
+    ...POSES.map(({ name, pose }) => buildClip(avatar, name, { ...POSE_TIMING, pose })),
   ];
 
   const glb = await exporter.parseAsync(root, { binary: true, trs: true, onlyVisible: true, animations: clips });
@@ -87,7 +91,7 @@ async function buildCharacter(character, exporter) {
     file,
     summary: character.summary,
     equipment: character.equipment,
-    animations: character.animations,
+    animations: { ...character.animations, ...Object.fromEntries(POSES.map(({ name, label }) => [name, label])) },
     fx: avatar.fx,
     budget: { triangles: TRIANGLE_BUDGET },
     stats: { ...stats, bytes: glb.byteLength },
@@ -136,6 +140,8 @@ async function main() {
       pivots: PIVOT_NAMES,
       requiredClips: REQUIRED_CLIPS,
       fxAnchorPrefix: 'FX_',
+      // Duo poses: each partner plays `<name>_a` / `<name>_b` standing at this spot of the pair (meters, yaw in degrees).
+      duoPoses: DUO_LAYOUT,
       ...(previousManifest.conventions?.engineOrigin ? { engineOrigin: previousManifest.conventions.engineOrigin } : {}),
       ...(previousManifest.conventions?.tankOrigin ? { tankOrigin: previousManifest.conventions.tankOrigin } : {}),
       ...(previousManifest.conventions?.equipmentOrigin ? { equipmentOrigin: previousManifest.conventions.equipmentOrigin } : {}),

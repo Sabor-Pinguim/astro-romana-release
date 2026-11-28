@@ -1,8 +1,9 @@
 // Cockpit Mars landing: hold the descent burn in the green band and deploy the EDL parachute on the way to touchdown.
-import { END_BEFORE_S, enterCockpit, holdInBand } from './cockpit-ascent.mjs';
+import { END_BEFORE_S, TOUCH_KEYS, enterCockpit, holdInBand } from './cockpit-ascent.mjs';
 
 export default {
   id: 'cockpit-landing',
+  touchKeys: TOUCH_KEYS,
   fileId: 'cockpit-landing',
   maxSeconds: 26,
   speed: 2, // the 15 s burn plays faster
