@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.3] - 2026-11-28
+
+### Changed
+- **Dev Mode back in the code, never shown on `main`:** instead of deleting it from `main` (1.11.6), `web/dev.js` shows it only on the `dev` preview (GitHub Pages under `/dev/`) and on local copies (`file://`, `localhost`). Every other place serves `main` (Pages at its root, the VM on any domain) and gets no button, dialogs, secret code or `?dev=1`, so `dev` can merge into `main` without bringing it back (`web/dev.js`, `index.html`, `docs/visual-identity.md`).
+
 ## [1.12.2] - 2026-11-28
 
 ### Fixed
