@@ -1071,9 +1071,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
 
   // Launch pad (web/launch.js) and other outside views: the same assembly, closed, stacked without gaps,
   // mounting points or selection rings. Exposed even if the planner's own WebGL view cannot initialize.
-  window.ASTRO_BUILD_ROCKET = async () => {
-    const data = ui.data(), parts = data?.parts || {}, r = ui.state.rocket;
-    const groups = await Promise.all([booster(r, parts), ...r.stages.map((_, i) => stage(r, i, parts, true)), cabin(r, parts, true)]);
+  window.ASTRO_BUILD_ROCKET = async (vehicle) => {
+    const data = ui.data(), parts = data?.parts || {}, r = vehicle?.assembly ?? ui.state.rocket;
+    const groups = await Promise.all([...(vehicle?.boosterDetached ? [] : [booster(r, parts)]), ...r.stages.map((_, i) => stage(r, i, parts, true)), cabin(r, parts, true)]);
     const rocket = new THREE.Group();
     let y = 0;
     for (const g of groups) {
@@ -1274,15 +1274,8 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       return g;
     }
     async function makeShip() {
-      const built = await window.ASTRO_BUILD_ROCKET?.();
+      const built = await window.ASTRO_BUILD_ROCKET(state.vehicle);
       if (!built) return null;
-      // The main booster has separated before orbital operations.
-      if (built.children.length > 1) built.children[0].visible = false;
-      // The launch escape tower is gone by Earth orbit; expose the cabin's modeled docking collar.
-      const cabinHull = built.children.at(-1);
-      cabinHull?.traverse(o => {
-        if (o.isMesh && o.position.y > 2.2) o.visible = false;
-      });
       const box = new THREE.Box3().setFromObject(built), size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       const model = new THREE.Group();
@@ -1312,8 +1305,14 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfce8a6, size: .045 })));
     }
+    let shipKey = '';
     async function start() {
-      if (view) return;
+      const key = JSON.stringify([state.missionId, state.vehicle]);
+      if (view && shipKey === key) return;
+      shipKey = key;
+      view?.dispose();
+      ship = null; earth = null; jets = [];
+      host.classList.remove('has-docking-model');
       view = makeView(host, { fov: 38 });
       if (!view) {
         unavailable = true;
@@ -1322,17 +1321,23 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       view.renderer.domElement.classList.add('orbital-dock-canvas');
       stars(view.scene);
       tanker = makeTanker(); tanker.position.set(-1.75, .35, 0); view.scene.add(tanker);
-      ship = await makeShip();
+      const currentView = view;
+      const builtShip = await makeShip();
+      if (view !== currentView) return;
+      ship = builtShip;
       if (ship) view.scene.add(ship);
       if (ship) host.classList.add('has-docking-model');
+      view.camera.position.copy(orbitEye); view.camera.lookAt(orbitLook);
+      requestAnimationFrame(now => frame(now, currentView));
       const model = await loadGLB('bodies/earth.glb');
+      if (view !== currentView) return;
       const box = new THREE.Box3().setFromObject(model), scale = 12 / Math.max(box.getSize(new THREE.Vector3()).y / 2, .01);
       model.scale.setScalar(scale); model.position.sub(box.getCenter(new THREE.Vector3()).multiplyScalar(scale));
       earth = new THREE.Group(); earth.add(model); earth.position.set(0, -13.6, -5.5); view.scene.add(earth);
       view.camera.position.set(0, 1.2, 10.5); view.camera.lookAt(0, .15, 0);
-      requestAnimationFrame(frame);
     }
-    function frame(now) {
+    function frame(now, currentView) {
+      if (view !== currentView) return;
       if (!view || !isActive('cockpit')) {
         if (view && !isActive('cockpit')) {
           view.dispose?.();
@@ -1340,7 +1345,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         }
         return;
       }
-      requestAnimationFrame(frame);
+      requestAnimationFrame(next => frame(next, currentView));
       const dt = Math.min(.05, (now - lastFrame) / 1000);
       lastFrame = now;
       if (host.hidden || !ship || !state) return;
@@ -1444,9 +1449,10 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       length: [0.42, 1.9], // the whole stack's length in world units, start → end: it grows as it comes closer
       tilt: [88, 50], // nose elevation above the horizon in degrees, start → end
       roll: -0.5, // turn about its own axis so the side of the stack shows
-      sep: 0.38, // share of the climb where stage 1 drops away
+      separationAt: 2.5, // seconds, updated from the active flight cutscene
       relight: 0.05, // the flame stays off this much longer after the separation, then the next stage lights
     };
+    let ascentHasBooster = true;
     let stackGroups = [], stackBottoms = [], stackHeight = 1, flameGrp = null, dropped = null;
     const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), rollQ = new THREE.Quaternion();
     const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -1468,7 +1474,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       cam.updateMatrixWorld();
       const e = Math.min(1, p * (0.55 + 0.45 * p)); // slow off the pad, faster higher up
       const at = k => { const s = ASCENT.path.getPoint(Math.min(1, Math.max(0, k))); return tmpV.set(s.x, s.y, 0.5).unproject(cam).sub(cam.position).normalize().multiplyScalar(s.z).add(cam.position); };
-      if (!dropped && e >= ASCENT.sep && stackGroups.length > 1) {
+      if (ascentHasBooster && !dropped && elapsed >= ASCENT.separationAt && stackGroups.length > 1) {
         const ahead = at(e + 0.02).clone(), here = at(e).clone(), stage1 = stackGroups[0];
         mView.scene.attach(stage1); // leaves the stack where it is, in world space
         dropped = { obj: stage1, t0: elapsed, p0: stage1.position.clone(), q0: stage1.quaternion.clone(), dir: ahead.sub(here).normalize() };
@@ -1484,7 +1490,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         dropped.obj.quaternion.copy(dropped.q0).multiply(tmpQ.setFromAxisAngle(AXIS_Z, -1.4 * since));
       }
       if (flameGrp) {
-        flameGrp.visible = !dropped || e >= ASCENT.sep + ASCENT.relight;
+        flameGrp.visible = !dropped || elapsed >= ASCENT.separationAt + ASCENT.relight * mDur;
         flameGrp.position.y = stackBottoms[Math.min(dropped ? 1 : 0, stackBottoms.length - 1)];
         const flick = reduce ? 1 : 1 + 0.12 * Math.sin(elapsed * 38) + 0.08 * (Math.random() - 0.5), k = dropped ? 0.8 : 1;
         flameGrp.scale.set(k, k * flick, k);
@@ -1646,15 +1652,14 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       return group;
     }
 
-    async function populateRocket(scene) {
+    async function populateRocket(scene, vehicle) {
       if (upperGrp) { scene.remove(upperGrp); upperGrp = null; }
       if (dropped) { dropped.obj.parent?.remove(dropped.obj); dropped = null; }
       cabinGrp = null; flameGrp = null;
       signalRings = [];
-      const data = ui.data();
-      if (!data) return;
-      const r = ui.state.rocket;
-      const groups = await Promise.all([booster(r, data.parts), ...r.stages.map((_, i) => stage(r, i, data.parts, true)), cabin(r, data.parts, true)]);
+      const built = await window.ASTRO_BUILD_ROCKET(vehicle);
+      if (scene !== mView?.scene) return;
+      const groups = [...built.children];
 
       upperGrp = new THREE.Group();
       let y = 0;
@@ -1779,12 +1784,15 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         mActive = false;
         cancelAnimationFrame(mRaf);
         mView?.dispose?.();
+        host.classList.remove('is-3d');
         mView = null; earthGrp = null; marsSystem = null; upperGrp = null; cabinGrp = null;
         flameGrp = null; dropped = null; stackGroups = [];
         return;
       }
       mKind = e.detail?.kind || 'mars';
       mDur = e.detail?.duration || 15;
+      ascentHasBooster = !e.detail.vehicle?.boosterDetached;
+      ASCENT.separationAt = e.detail.separationAt ?? mDur / 2;
       mActive = true;
       if (!mView) {
         mView = makeView(host, { fov: 34 });
@@ -1793,6 +1801,8 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         buildEtherealSpace(mView.scene);
         buildMars(mView.scene);
       }
+      const sceneView = mView;
+      const sceneStart = performance.now() - 1000 * (e.detail.elapsed || 0);
       if (mKind === 'refuel') {
         await ensureEarth(mView.scene);
         if (!mActive || !mView) return;
@@ -1801,16 +1811,17 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         if (upperGrp) upperGrp.visible = false;
       } else {
         if (mKind === 'earthTransfer') await ensureEarth(mView.scene);
-        if (!mActive || !mView) return;
+        if (!mActive || mView !== sceneView) return;
         if (earthGrp) earthGrp.visible = mKind === 'earthTransfer';
         if (marsSystem) marsSystem.visible = mKind !== 'earthTransfer';
         if (marsSystem) marsSystem.scale.setScalar(mKind === 'mars' ? 0.18 : 1);
-        await populateRocket(mView.scene);
+        await populateRocket(mView.scene, e.detail.vehicle);
+        if (mView !== sceneView) return;
         if (upperGrp) upperGrp.visible = true;
         if (mKind === 'landing' || mKind === 'earthTransfer') signalRings.forEach(ring => { ring.visible = false; });
       }
       if (!mActive) return;
-      mStart = performance.now();
+      mStart = sceneStart;
       cancelAnimationFrame(mRaf);
       mRaf = requestAnimationFrame(tick);
     });

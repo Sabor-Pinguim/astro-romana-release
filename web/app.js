@@ -2325,6 +2325,7 @@
     function startFlight({ preview = false, orbitalPreview = null } = {}) {
       if (!preview) markRocketBuilt();
       flight.design = captureDesign();
+      flight.vehicle = { assembly: structuredClone(state.rocket), boosterDetached: false };
       flight.missionId = 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
       flightLog.length = 0; remoteInput.clear();
       flight.liftoffSeconds = flight.design.ready && flight.design.twr >= TWR_BARE() ? ascentSeconds(flight.design.twr) : 0;
@@ -2446,16 +2447,18 @@
         if (pctEl) pctEl.textContent = `${pct}%`;
         if (fillEl) fillEl.style.width = `${pct}%`;
       }
-      window.dispatchEvent(new CustomEvent('astro:mars-cutscene', { detail: { active: c.kind !== 'refuel', kind: c.kind, duration: c.duration } }));
+      window.dispatchEvent(new CustomEvent('astro:mars-cutscene', { detail: { active: c.kind !== 'refuel', kind: c.kind, duration: c.duration, vehicle: flight.vehicle && { ...flight.vehicle }, elapsed: c.t, separationAt: c.separationAt } }));
     }
 
     function startRefuelCutscene() {
-      flight.cutscene = { kind: 'earthTransfer', t: 0, duration: 5 };
+      flight.cutscene = { kind: 'earthTransfer', t: 0, duration: 5, separationAt: 2.5 };
       showFlightCutscene(flight.cutscene);
       renderFlightUI();
     }
 
     function startRefuelSequence() {
+      // Commit the separation even when the ascent animation was skipped or WebGL was unavailable.
+      if (flight.vehicle) flight.vehicle.boosterDetached = true;
       flight.completedPhases.add(0);
       flight.completedPhases.add(1);
       flight.step = 2;
@@ -3081,6 +3084,9 @@
         const c = flight.cutscene;
         c.t += dt;
         const p = Math.min(1, c.t / c.duration);
+        if (c.kind === 'earthTransfer' && c.t >= c.separationAt && flight.vehicle) {
+          flight.vehicle.boosterDetached = true;
+        }
         if (c.kind === 'refuel') {
           flight.docked = c.t >= (c.approach ?? 0);
           const transfer = refuelProgress(c);
@@ -3936,7 +3942,7 @@
     // Flight snapshot (host → guests, ~10 Hz and on every change of step or controls). The keep-in-range games
     // travel as plain numbers and get their share()/stars() back on the guest.
     const FLIGHT_FIELDS = ['active', 'step', 'progress', 'altKm', 'velMs', 'hull', 'propellant', 'throttle', 'pitchX', 'pitchY', 'stability', 'breakers',
-      'stageSeparated', 'separationAdvancing', 'refuelDone', 'stormShielded', 'edlChuteDeployed', 'edlCalm', 'score', 'phaseElapsed', 'phaseTimedOut', 'docked',
+      'vehicle', 'stageSeparated', 'separationAdvancing', 'refuelDone', 'stormShielded', 'edlChuteDeployed', 'edlCalm', 'score', 'phaseElapsed', 'phaseTimedOut', 'docked',
       'liftoffStars', 'landingShare', 'liftoffSeconds', 'input', 'portDock', 'orbit', 'descentHold', 'brownouts', 'emergencyStep', 'orbitalEmergency', 'cutscene'];
     const FLIGHT_SYNC_MS = 100; // game-balance: snapshot interval
     const kirOut = g => g && { t: g.t, value: g.value, rate: g.rate, inBand: g.inBand, duration: g.duration, band: g.band, limit: g.limit, error: g.error, done: g.done, axes: g.axes };
