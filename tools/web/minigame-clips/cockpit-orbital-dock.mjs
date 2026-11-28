@@ -1,10 +1,11 @@
 // Cockpit orbital docking: hold the attitude marker centred through the approach to latch, then pump the propellant.
-import { enterCockpit, holdInBand } from './cockpit-ascent.mjs';
+import { TOUCH_KEYS, enterCockpit, holdInBand } from './cockpit-ascent.mjs';
 
 const SKIP_S = 6; // game s of the 18 s approach flown before the recording starts
 
 export default {
   id: 'cockpit-orbital-dock',
+  touchKeys: TOUCH_KEYS,
   fileId: 'cockpit-orbital-dock',
   maxSeconds: 32,
   speed: 2, // the 18 s approach plays faster

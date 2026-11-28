@@ -120,7 +120,8 @@ The `surf.control` map (character → peer id, or `null` for the AI) comes from 
 
 **Pose (~10 Hz).**
 - Each screen sends `pose {av: {<character>: {x, y, z, yaw, anim, spd}}}` with the astronauts it moves. The host includes the AI's.
-- `anim` is `idle`, `walk`, `wave` or `action`. It covers the player's emotes and the AI's states.
+- `anim` is `idle`, `walk`, `wave`, `salute`, `action` or a pose clip (`pose_*`, or `duo_*_a` / `duo_*_b` for one side of a duo pose). It covers the player's emotes and the AI's states (`web/emotes.js`).
+- A duo pose with someone this screen does not move rides on the pose as `duo {k, w, x, z, yaw, n}` (pose, partner, partner's spot, request id) for 1.5 s; the screen that moves the partner (its player, or the host for an AI) plays side b there.
 - The pose is only sent when it changes, and at least once per second.
 - Whoever joins or comes back applies the last stored poses (`ASTRO_NET.poses`).
 

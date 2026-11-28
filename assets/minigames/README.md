@@ -11,6 +11,7 @@ edit or replace a GIF by hand: re-record it.
 npm run web:clips                          # every clip in en, pt and es (headless Edge/Chrome; about 40 minutes)
 npm run web:clips -- --only H-S1,L-O1      # some of them (experiment ids or cockpit file ids)
 npm run web:clips -- --lang pt             # one language (or a list: --lang pt,es)
+npm run web:clips -- --input touch         # the touch-screen take, in <lang>/touch/
 npm run web:clips -- --sheet <dir>         # also a contact sheet PNG per clip, to review it at a glance
 ```
 
@@ -23,7 +24,12 @@ npm run web:clips -- --sheet <dir>         # also a contact sheet PNG per clip, 
 - **When to re-record:** after changing how a minigame looks, reads or is controlled (`--only <id>`), and after
   changing its texts (the clips show them). The clips follow real time, so a new recording is never byte-identical.
 
-## Files (25 per language: `en/`, `pt/`, `es/`)
+- **Touch take (`<lang>/touch/`):** the same plays recorded with `--input touch`: the game shows its touch texts
+  (no keyboard keys, "tap" for "click"; `web/input-mode.js`), a fingertip replaces the cursor, and a held key shows
+  as a fingertip on the on-screen button that does the same (the pilot's `touchKeys`). Not recorded yet (see the Pendências in docs/mobile-responsiveness.md); once it is and
+  `TOUCH_CLIPS` in web/minigame-guide.js is on, a touch screen's guide shows this take first. Re-record both takes when a minigame changes.
+
+## Files (25 per language and take: `en/`, `pt/`, `es/`)
 
 | File | Shown for |
 |---|---|

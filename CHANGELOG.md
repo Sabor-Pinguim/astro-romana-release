@@ -11,6 +11,28 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.0] - 2026-11-28
+
+### Added
+- **Poses for astronauts and alien kittens:** 3 solo poses (`pose_reach` lunge, `pose_horns` horns hand, `pose_lean` laughing lean-back) and 3 duo poses (`duo_frame`, `duo_lean`, `duo_cross`, one clip per partner, `_a` and `_b`) on every avatar GLB (`tools/modeling/lib/poses.mjs`). Each strikes with an overshoot, holds while breathing and releases to rest. Where each partner stands comes from `DUO_LAYOUT` (in the manifest and the GLB extras).
+- **Hand shapes as morph targets:** `PartSet.add(..., { morph })` and `m: { <target>: weight }` in clips (`tools/modeling/lib/shapes.mjs`, `animations.mjs`). The left glove has a `horns` shape (index and little finger up), used by `pose_horns`; no new mesh, 24 triangles.
+- **Emotes in their own file:** `web/emotes.js` (wheel, poses, duos, kittens, multiplayer), `web/emotes.css` and `web/locales/emotes.js` (en/pt/es).
+  - The alien kittens strike a random pose every 12–24 s and turn to the viewer; watching one (close, looking at them, boulder not in the way) teaches you that pose, saved in the browser. They pose back when you pose at them; the horns hand has little fingers.
+  - Learned poses join the emote wheel, which grows to fit up to 11 slices on any screen. During a pose the chase camera swings to the front and comes back after.
+  - Duo poses need another astronaut (player or AI) within 2.6 m: the partner slides to its spot and plays side b. In multiplayer the request rides on the poses (`duo`), and the screen that moves the partner answers it (`docs/multiplayer.md`).
+- **Dynamic key hints (keyboard × touch):** `web/input-mode.js` follows the last input (finger or keys; `?input=touch|keys` locks it); texts with keys get a `<key>_touch` variant that `t()` uses on touch, and `<kbd>` hides itself (`web/i18n.js`, locales, `web/minigame-guide.js`). `npm run web:clips -- --input touch` records a touch take of the guide clips (not recorded yet: see the Pendências in `docs/mobile-responsiveness.md`).
+- **Mars surface easter egg:** Two low-poly green alien kittens peeking from behind a larger colliding boulder far from the landing site (`web/views.js`), with an intermittent distant reflection glint on the front-top of the boulder, emote imitation on proximity + eye contact, two distinct placeholder audio files (`assets/audio/alien-cat-1.wav`, `assets/audio/alien-cat-2.wav`), and dynamic slower/deeper `mwehehe.MP3` countdown audio after greeting them.
+- **Dev Mode EVA config dialog:** Added `#dev-eva-dialog` (`index.html`, `web/dev.js`) with remaining EVA time (defaulting to full duration), landing site, difficulty, and Mars Sky & Eclipses controls, plus EN/PT/ES i18n keys (`web/locales/{en,pt,es}.js`).
+
+### Changed
+- **Avatar GLBs:** the 9 pose clips are keyed densely only on entry and exit (`at` in `buildClip`) to stay under the 400 KB budget (≤ 397 KB).
+- **Emote labels:** moved from `surface.emoteLabels` to `emotes.labels`; the emote wheel styles moved from `web/styles.css` to `web/emotes.css`.
+- **Dev Mode UI:** Removed the intro subtitle, duplicate Mars Sky section from `#dev-dialog`, and `Shift+D` shortcut (`web/dev.js`); grouped game phases into expandable category cards and collapsed the 21 minigames into a closed-by-default accordion (`index.html`, `web/styles.css`).
+
+### Fixed
+- **Refuel cutscene:** the 3D ship docking with the tanker was hidden behind the 2D fallback art since the cutscene stepper was inserted between them (`+` selectors became `~`, `web/styles.css`).
+- **Mars orbit experiments on short landscape screens:** the cockpit card shrank and its chamfer clipped the list, hiding the 4th experiment and the end button behind an empty scroll; the card no longer shrinks below its content, each experiment fits one row, and the cabin HUD tags stay on one line (`web/styles.css`, `web/minigames.css`).
+
 ## [1.11.10] - 2026-11-28
 
 ### Added

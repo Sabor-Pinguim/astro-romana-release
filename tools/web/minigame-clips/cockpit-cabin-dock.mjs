@@ -1,11 +1,12 @@
 // Cockpit cabin docking: centre the port in the ring with the arrows first, then hold Close in (W) until the latch.
-import { enterCockpit } from './cockpit-ascent.mjs';
+import { TOUCH_KEYS, enterCockpit } from './cockpit-ascent.mjs';
 
 const readDock = () => { const d = window.ASTRO_SIM.flight.portDock; return { x: d.x, y: d.y }; };
 const AIM = 0.03; // m: close enough to the axis (the capture radius is 0.18 m)
 
 export default {
   id: 'cockpit-cabin-dock',
+  touchKeys: TOUCH_KEYS,
   fileId: 'cockpit-cabin-dock',
   maxSeconds: 24,
   speed: 1.5, // the 8 s glide in to the port plays faster

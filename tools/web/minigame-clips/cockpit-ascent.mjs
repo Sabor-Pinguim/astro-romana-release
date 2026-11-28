@@ -56,12 +56,18 @@ export async function holdInBand(p, gauge, { stop, lead = 0.6, dead = 0.3, minHo
   }
 }
 
+// The touch take (--input touch) shows each held key as a fingertip on the deck button that does the same.
+const pad = dir => `#cockpit-minigame [data-hold="${dir}"]`;
+export const TOUCH_KEYS = { ArrowUp: pad('up'), ArrowDown: pad('down'), ArrowLeft: pad('left'), ArrowRight: pad('right'),
+  KeyW: pad('forward'), Space: '#cockpit-minigame [data-act="throttle_up"]' };
+
 // Game seconds before the end of a keep-in-range step at which the ascent and landing clips stop.
 export const END_BEFORE_S = 0.75;
 
 // --- this clip ---------------------------------------------------------------------------------------------------
 export default {
   id: 'cockpit-ascent',
+  touchKeys: TOUCH_KEYS,
   fileId: 'cockpit-ascent',
   maxSeconds: 24,
   speed: 1.8, // the 12 s climb plays faster

@@ -19,11 +19,13 @@ export const smooth = (edge0, edge1, x) => {
  * same pose at u = 0 and u = 1.
  *
  * Looping clips are named `*_loop`; the game plays those in a loop and the others once.
+ * `at` (optional) lists the sampled u values instead of `samples` even steps, so a clip
+ * can keep dense keys where it moves fast and few where it holds (smaller GLB).
  */
-export function buildClip(avatar, name, { duration, samples, pose }) {
+export function buildClip(avatar, name, { duration, samples, pose, at }) {
   const frames = [];
-  for (let i = 0; i <= samples; i++) {
-    const u = i / samples;
+  const us = at ?? Array.from({ length: samples + 1 }, (_, i) => i / samples);
+  for (const u of us) {
     frames.push({ t: u * duration, pose: pose(u) });
   }
 
@@ -61,6 +63,27 @@ export function buildClip(avatar, name, { duration, samples, pose }) {
       values.push(rest.x + x, rest.y + y, rest.z + z);
     }
     tracks.push(new THREE.VectorKeyframeTrack(`${pivot}.position`, times, values));
+  }
+
+  // `m: { <target>: weight }` drives the morph targets of the pivot's own meshes (weights
+  // clamped to 0..1). glTF animates all targets of a mesh together, so one track per mesh.
+  const morphed = new Set();
+  for (const { pose: p } of frames) {
+    for (const [pivot, value] of Object.entries(p)) if (value.m) morphed.add(pivot);
+  }
+  for (const pivot of morphed) {
+    const meshes = avatar.pivots[pivot].children.filter((o) => o.isMesh && o.morphTargetDictionary);
+    const wanted = new Set(frames.flatMap(({ pose: p }) => Object.keys(p[pivot]?.m ?? {})));
+    // A body without that shape (an NPC without gloves, like nancy) simply gets no track.
+    for (const mesh of meshes) {
+      const order = Object.entries(mesh.morphTargetDictionary).sort((a, b) => a[1] - b[1]).map(([n]) => n);
+      if (!order.some((n) => wanted.has(n))) continue;
+      const values = [];
+      for (const { pose: p } of frames) {
+        for (const n of order) values.push(Math.min(1, Math.max(0, p[pivot]?.m?.[n] ?? 0)));
+      }
+      tracks.push(new THREE.NumberKeyframeTrack(`${mesh.name}.morphTargetInfluences`, times, values));
+    }
   }
 
   return new THREE.AnimationClip(name, duration, tracks);

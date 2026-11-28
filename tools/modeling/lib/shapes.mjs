@@ -82,22 +82,48 @@ export class PartSet {
    * @param {string} materialKey key in the palette (e.g. 'Suit', 'Accent')
    * @param {THREE.BufferGeometry} geometry
    * @param {{p?: number[], r?: number[], s?: number[]}} transform position (m), rotation (deg), scale
+   * @param {{morph?: Record<string, {p?: number[], r?: number[], s?: number[]}>}} [options]
+   *   `morph` gives this part another transform per named morph target (a hand shape, for
+   *   instance). Parts of the same mesh without one keep their place in that target. Clips
+   *   drive the targets with `m: { <name>: weight }` (see lib/animations.mjs).
    */
-  add(materialKey, geometry, transform) {
+  add(materialKey, geometry, transform, { morph } = {}) {
     if (!this.materials[materialKey]) throw new Error(`Unknown material "${materialKey}"`);
-    if (transform?.s?.some((v) => v < 0)) throw new Error('Negative scale flips faces; mirror by position instead');
-    const g = flatten(geometry).applyMatrix4(transformMatrix(transform));
+    for (const t of [transform, ...Object.values(morph ?? {})]) {
+      if (t?.s?.some((v) => v < 0)) throw new Error('Negative scale flips faces; mirror by position instead');
+    }
+    const base = flatten(geometry);
+    const g = base.clone().applyMatrix4(transformMatrix(transform));
+    const targets = Object.fromEntries(
+      Object.entries(morph ?? {}).map(([name, t]) => {
+        const shaped = base.clone().applyMatrix4(transformMatrix(t));
+        shaped.computeVertexNormals();
+        return [name, shaped];
+      }),
+    );
     if (!this.byMaterial.has(materialKey)) this.byMaterial.set(materialKey, []);
-    this.byMaterial.get(materialKey).push(g);
+    this.byMaterial.get(materialKey).push({ g, targets });
     return this;
   }
 
   /** Adds one mesh per material as children of `node`, named `<prefix>_<Material>`. */
   attachTo(node, prefix) {
-    for (const [key, geometries] of this.byMaterial) {
-      const merged = mergeGeometries(geometries, false);
+    for (const [key, parts] of this.byMaterial) {
+      const names = [...new Set(parts.flatMap((part) => Object.keys(part.targets)))];
+      if (names.length) {
+        // Every part needs every target (mergeGeometries requires matching morph attributes).
+        for (const { g, targets } of parts) {
+          g.morphAttributes.position = names.map((n) => Object.assign((targets[n] ?? g).attributes.position.clone(), { name: n }));
+          g.morphAttributes.normal = names.map((n) => Object.assign((targets[n] ?? g).attributes.normal.clone(), { name: n }));
+        }
+      }
+      const merged = mergeGeometries(parts.map((part) => part.g), false);
       const mesh = new THREE.Mesh(merged, this.materials[key]);
       mesh.name = `${prefix}_${key}`;
+      if (names.length) {
+        mesh.updateMorphTargets();
+        mesh.morphTargetDictionary = Object.fromEntries(names.map((n, i) => [n, i])); // merging drops attribute names
+      }
       node.add(mesh);
     }
   }

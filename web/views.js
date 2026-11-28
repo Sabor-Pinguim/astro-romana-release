@@ -1989,6 +1989,8 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const tasks = () => sim()?.surf.tasks ?? [];
   const isDone = id => !!sim()?.surf.completed.has(id);
   const touch = matchMedia('(pointer: coarse)').matches, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  // Labels follow how the player plays right now (web/input-mode.js); the control scheme keeps the device's `touch`.
+  const touchUi = () => window.ASTRO_INPUT?.touch ?? touch;
   const s = { site: null, crew: null, emote: null, emoteCam: false, mode: 'first', yaw: 0, pitch: -.1, bodyYaw: 0, speed: 0, vy: 0, grounded: true, jump: false,
     pos: new THREE.Vector3(), keys: new Set(), stick: null, look: null, drag: null, ready: false, prompt: '' };
   let world = null;
@@ -2302,96 +2304,144 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     return rocks;
   }
   function buildAlienCat(hf) {
-    const x = -14.5, z = 11.5, group = new THREE.Group();
+    const rLim = Math.max(72, hf.half - 11);
+    const x = -rLim * 0.78, z = rLim * 0.62, group = new THREE.Group();
+    const yaw = Math.atan2(-x, -z);
     group.position.set(x, hf.at(x, z), z);
-    group.rotation.y = Math.atan2(-x, -z);
+    group.rotation.y = yaw;
 
-    // Martian boulder the alien kitten peeks out from behind
-    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), flat(0x522a1a, 0.95));
-    boulder.scale.set(1.15, 0.72, 0.9);
-    boulder.position.set(0, 0.35, 0.55);
+    // Larger Martian boulder the alien kittens peek out from behind
+    const bzLocal = 0.95;
+    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 0), flat(0x522a1a, 0.95));
+    boulder.scale.set(1.25, 0.85, 0.95);
+    boulder.position.set(0, 0.55, bzLocal);
     boulder.receiveShadow = true;
     group.add(boulder);
 
-    const green = flat(0x59b82a, 0.85), lime = flat(0x9ee856, 0.85), noseMat = flat(0x76e035, 0.6);
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0d140a, roughness: 0.15, metalness: 0.1, flatShading: true });
     const glintMat = new THREE.MeshBasicMaterial({ color: 0xeaffd6 });
     const earInnerMat = flat(0xc99a98, 0.9);
     const tipMat = new THREE.MeshBasicMaterial({ color: 0xb6ff66 });
 
-    const catGroup = new THREE.Group();
-    catGroup.position.set(0.28, 0.28, 0.05);
-    group.add(catGroup);
+    const makeKitten = ({ kx, ky, kz, scale, mainHex, limeHex, phase, audioSrc }) => {
+      const green = flat(mainHex, 0.85), lime = flat(limeHex, 0.85), noseMat = flat(0x76e035, 0.6);
+      const catGroup = new THREE.Group();
+      catGroup.position.set(kx, ky, kz);
+      catGroup.scale.setScalar(scale);
+      group.add(catGroup);
 
-    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), green);
-    body.scale.set(0.95, 1.15, 0.85);
-    catGroup.add(body);
-    const belly = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), lime);
-    belly.scale.set(0.8, 0.95, 0.55);
-    belly.position.set(0, -0.02, 0.11);
-    catGroup.add(belly);
+      const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), green);
+      body.scale.set(0.95, 1.15, 0.85);
+      catGroup.add(body);
+      const belly = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), lime);
+      belly.scale.set(0.8, 0.95, 0.55);
+      belly.position.set(0, -0.02, 0.11);
+      catGroup.add(belly);
 
-    const headGrp = new THREE.Group();
-    headGrp.position.set(0, 0.34, 0.04);
-    catGroup.add(headGrp);
+      const headGrp = new THREE.Group();
+      headGrp.position.set(0, 0.34, 0.04);
+      catGroup.add(headGrp);
 
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), green);
-    head.scale.set(1.06, 0.94, 0.96);
-    headGrp.add(head);
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), green);
+      head.scale.set(1.06, 0.94, 0.96);
+      headGrp.add(head);
 
-    const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), lime);
-    muzzle.scale.set(1.2, 0.75, 0.7);
-    muzzle.position.set(0, -0.06, 0.19);
-    headGrp.add(muzzle);
+      const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), lime);
+      muzzle.scale.set(1.2, 0.75, 0.7);
+      muzzle.position.set(0, -0.06, 0.19);
+      headGrp.add(muzzle);
 
-    const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), noseMat);
-    nose.position.set(0, -0.03, 0.255);
-    headGrp.add(nose);
+      const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), noseMat);
+      nose.position.set(0, -0.03, 0.255);
+      headGrp.add(nose);
 
-    for (const sx of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), green);
-      ear.position.set(sx * 0.16, 0.2, 0);
-      ear.rotation.set(0.1, sx * 0.2, -sx * 0.35);
-      headGrp.add(ear);
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 4), earInnerMat);
-      inner.position.set(sx * 0.155, 0.185, 0.03);
-      inner.rotation.copy(ear.rotation);
-      headGrp.add(inner);
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), green);
+        ear.position.set(sx * 0.16, 0.2, 0);
+        ear.rotation.set(0.1, sx * 0.2, -sx * 0.35);
+        headGrp.add(ear);
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 4), earInnerMat);
+        inner.position.set(sx * 0.155, 0.185, 0.03);
+        inner.rotation.copy(ear.rotation);
+        headGrp.add(inner);
 
-      const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.058, 1), eyeMat);
-      eye.scale.set(1.15, 0.88, 0.75);
-      eye.position.set(sx * 0.105, 0.02, 0.2);
-      eye.rotation.z = sx * 0.18;
-      headGrp.add(eye);
+        const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.058, 1), eyeMat);
+        eye.scale.set(1.15, 0.88, 0.75);
+        eye.position.set(sx * 0.105, 0.02, 0.2);
+        eye.rotation.z = sx * 0.18;
+        headGrp.add(eye);
 
-      const glint = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014, 0), glintMat);
-      glint.position.set(sx * 0.095, 0.04, 0.245);
-      headGrp.add(glint);
-    }
+        const glint = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014, 0), glintMat);
+        glint.position.set(sx * 0.095, 0.04, 0.245);
+        headGrp.add(glint);
+      }
 
-    const makeAnt = sx => {
-      const piv = new THREE.Group();
-      piv.position.set(sx * 0.075, 0.21, 0.02);
-      piv.rotation.z = -sx * 0.24;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.24, 5), green);
-      stem.position.y = 0.12;
-      const tip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 0), tipMat);
-      tip.position.y = 0.25;
-      piv.add(stem, tip);
-      headGrp.add(piv);
-      return piv;
+      const makeAnt = sx => {
+        const piv = new THREE.Group();
+        piv.position.set(sx * 0.075, 0.21, 0.02);
+        piv.rotation.z = -sx * 0.24;
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.24, 5), green);
+        stem.position.y = 0.12;
+        const tip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 0), tipMat);
+        tip.position.y = 0.25;
+        piv.add(stem, tip);
+        headGrp.add(piv);
+        return piv;
+      };
+      const antL = makeAnt(-1), antR = makeAnt(1);
+
+      const makePaw = sx => {
+        const piv = new THREE.Group();
+        piv.position.set(sx * 0.17, 0.06, 0.12);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.18, 5), green);
+        arm.position.set(0, -0.07, 0.03);
+        arm.rotation.x = 0.35;
+        const mitt = new THREE.Mesh(new THREE.IcosahedronGeometry(0.046, 0), lime);
+        mitt.position.set(0, -0.14, 0.06);
+        piv.add(arm, mitt);
+        catGroup.add(piv);
+        return piv;
+      };
+      const pawL = makePaw(-1), pawR = makePaw(1);
+
+      const tailGrp = new THREE.Group();
+      tailGrp.position.set(0.14, -0.14, -0.12);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.28, 5), green);
+      tail.rotation.set(-0.3, 0, -1.15);
+      tail.position.set(0.12, 0.06, -0.04);
+      tailGrp.add(tail);
+      catGroup.add(tailGrp);
+
+      return { catGroup, headGrp, antL, antR, pawL, pawR, tailGrp, baseY: ky, phase, audioSrc, emote: null };
     };
-    const antL = makeAnt(-1), antR = makeAnt(1);
 
-    const tailGrp = new THREE.Group();
-    tailGrp.position.set(0.14, -0.14, -0.12);
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.28, 5), green);
-    tail.rotation.set(-0.3, 0, -1.15);
-    tail.position.set(0.12, 0.06, -0.04);
-    tailGrp.add(tail);
-    catGroup.add(tailGrp);
+    const cats = [
+      makeKitten({ kx: 0.48, ky: 0.32, kz: -0.65, scale: 1.0, mainHex: 0x59b82a, limeHex: 0x9ee856, phase: 0, audioSrc: 'assets/audio/alien-cat-1.wav' }),
+      makeKitten({ kx: -0.42, ky: 0.28, kz: -0.72, scale: 0.88, mainHex: 0x4cc442, limeHex: 0xa8f06a, phase: 1.7, audioSrc: 'assets/audio/alien-cat-2.wav' }),
+    ];
 
-    return { group, catGroup, headGrp, antL, antR, tailGrp, x, z, baseY: 0.28 };
+    const glintGroup = new THREE.Group();
+    glintGroup.position.set(0.35, 1.72, 1.55);
+    const glintMatStar = new THREE.MeshBasicMaterial({
+      color: 0xdfff9e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const rayV = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glintMatStar);
+    rayV.scale.set(0.22, 1.85, 0.22);
+    const rayH = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glintMatStar);
+    rayH.scale.set(1.85, 0.22, 0.22);
+    glintGroup.add(rayV, rayH);
+    glintGroup.visible = false;
+    group.add(glintGroup);
+
+    return {
+      group,
+      cats,
+      glint: glintGroup,
+      glintMat: glintMatStar,
+      collider: { x: x + Math.sin(yaw) * bzLocal, z: z + Math.cos(yaw) * bzLocal, r: 1.85 },
+      x,
+      z,
+    };
   }
   // Ground height by bilinear lookup in the mesh grid: row-major from the north-west corner,
   // same layout as tools/terrain/lib/terrain-mesh.mjs (cheaper than a raycast on 129k triangles).
@@ -2427,13 +2477,14 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     head.traverse(o => { if (o.isMesh) { o.userData.mat = o.material; helmet.push(o); } });
     body.updateMatrixWorld(true);
     const idx = world.avatars.size;
-    const a = { id, body, mixer, idle, walk, wave, salute, action, props, emoteAction: null, emoteW: 0, actW: 0, head, helmet, walkW: 0,
+    const a = { id, body, mixer, clips: gltf.animations, idle, walk, wave, salute, action, props, emoteAction: null, emoteW: 0, actW: 0, head, helmet, walkW: 0,
       upperArmL: body.getObjectByName('UpperArm_L'), lowerArmL: body.getObjectByName('LowerArm_L'),
       upperArmR: body.getObjectByName('UpperArm_R'), lowerArmR: body.getObjectByName('LowerArm_R'),
       torso: body.getObjectByName('Torso'),
       eyeY: head.getWorldPosition(new THREE.Vector3()).y, pos: new THREE.Vector3(), bodyYaw: 0,
       ai: { state: 'idle', last: 'idle', timer: 1.5 + idx * 0.9, tx: 0, tz: 0, waveCd: 0 } };
     mixer.addEventListener('finished', e => {
+      if (E.finished(a, e.action)) return;
       if (e.action !== wave && e.action !== salute) return;
       if (world.avatar?.id === id && (s.emote?.kind === 'wave' || s.emote?.kind === 'salute')) endEmote();
       else if (world.avatar?.id !== id && (a.ai.state === 'wave' || a.ai.state === 'salute')) {
@@ -2454,12 +2505,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (s.crew !== id) return;
     if (prev && prev !== a) {
       prev.pos.copy(s.pos); prev.bodyYaw = s.bodyYaw;
-      prev.action.stop(); prev.wave.stop(); prev.salute.stop();
+      prev.action.stop(); prev.wave.stop(); prev.salute.stop(); E.stopPoses(prev);
       prev.emoteAction = null; prev.emoteW = 0; prev.actW = 0;
       for (const p of prev.props) p.visible = false;
       prev.ai = { state: 'idle', last: 'idle', timer: 2 + Math.random() * 2, tx: prev.pos.x, tz: prev.pos.z, waveCd: 3 };
     }
-    a.action.stop(); a.wave.stop(); a.salute.stop();
+    a.action.stop(); a.wave.stop(); a.salute.stop(); E.stopPoses(a);
     a.emoteAction = null; a.emoteW = 0; a.actW = 0;
     for (const p of a.props) p.visible = false;
     a.ai.state = 'idle';
@@ -2498,6 +2549,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const { hf, scene } = world, tags = $s('surface-tags'), spots = [], lim = hf.half - 24, rand = seeded(seed ?? Math.floor(Math.random() * 2 ** 31));
     for (const b of world.blocks) scene.remove(b);
     tags.innerHTML = ''; world.blocks = []; world.colliders = [{ x: 0, z: 0, r: 2.9 }];
+    if (world.terrain?.userData?.alienCat?.collider) world.colliders.push(world.terrain.userData.alienCat.collider);
     for (const exp of tasks()) {
       let spot = null;
       for (let attempt = 0; attempt < 300 && !spot; attempt++) {
@@ -2524,7 +2576,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   function renderCrewBar() {
     const control = sim()?.surf.control || {};
     $s('surface-crew').innerHTML = ui.crew.map((c, i) => { const other = mp() && c.id !== s.crew && !!control[c.id] && control[c.id] !== net().you.id;
-      return `<button type="button" data-crew="${c.id}" style="--crew:${c.color}" aria-pressed="${c.id === s.crew}" ${other ? 'disabled' : ''}>${c.name}<small>${other ? t('common.player') : touch ? '' : t('surface.keyHint', { n: i + 1 })}</small></button>`; }).join('');
+      return `<button type="button" data-crew="${c.id}" style="--crew:${c.color}" aria-pressed="${c.id === s.crew}" ${other ? 'disabled' : ''}>${c.name}<small>${other ? t('common.player') : touchUi() ? '' : t('surface.keyHint', { n: i + 1 })}</small></button>`; }).join('');
   }
   $s('surface-crew').addEventListener('click', e => { const b = e.target.closest('[data-crew]'); if (b && world) switchCrew(b.dataset.crew); });
   function switchCrew(id) {
@@ -2570,7 +2622,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         a.body.visible = true;
         a.pos.set(x, terrain.hf.at(x, z), z); a.bodyYaw = 0;
         a.body.rotation.set(0, 0, 0);
-        a.action.stop(); a.wave.stop(); a.salute.stop(); a.emoteAction = null; a.emoteW = 0; a.actW = 0; a.walkW = 0;
+        a.action.stop(); a.wave.stop(); a.salute.stop(); E.stopPoses(a); a.emoteAction = null; a.emoteW = 0; a.actW = 0; a.walkW = 0;
         for (const p of a.props) p.visible = false;
         a.ai = { state: 'idle', last: 'idle', timer: 1.2 + idx++ * 0.85, tx: x, tz: z, waveCd: 1.5 };
       }
@@ -2580,7 +2632,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       s.yaw = Math.atan2(-(first.x - s.pos.x), -(first.z - s.pos.z)); s.bodyYaw = s.yaw + Math.PI;
       s.ready = true;
       startEl.hidden = true;
-      ui.toast(window.ASTRO_I18N.t(touch ? 'surface.touchHint' : 'surface.desktopHint'));
+      ui.toast(window.ASTRO_I18N.t(touchUi() ? 'surface.touchHint' : 'surface.desktopHint'));
       if (mp()) { for (const p of net().poses) takePose(p.data); sim()?.surfaceLoaded?.(); renderCrewBar(); }
     } catch (err) {
       console.warn('Surface not shown:', err);
@@ -2589,85 +2641,17 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   }
   window.addEventListener('astro:land', e => land(e.detail));
 
-  // Emote wheel: the animations every avatar has (AGENTS.md §5.5). Hold Q, aim with the mouse and release;
-  // or click/tap the emotes button and pick. In first person the camera steps back while the emote plays.
-  const ACTION_EMOTE = {
-    helena: ['🪛', () => t('surface.emoteLabels.helena')],
-    lucas: ['💻', () => t('surface.emoteLabels.lucas')],
-    oscar: ['📡', () => t('surface.emoteLabels.oscar')],
-    maya: ['🧪', () => t('surface.emoteLabels.maya')],
-  };
-  const wheelEl = $s('emote-wheel');
-  const emotes = () => [
-    ['wave', '👋', t('surface.emoteLabels.wave')],
-    ['salute', '🫡', t('surface.emoteLabels.salute')],
-    ...(ACTION_EMOTE[s.crew] ? [['action', ACTION_EMOTE[s.crew][0], ACTION_EMOTE[s.crew][1]()]] : []),
-    ['walk', '🚶', t('surface.emoteLabels.walk')],
-    ['idle', '🧍', t('surface.emoteLabels.idle')],
-  ];
-  // Controls: hold Q, aim (mouse direction, arrows/WASD) and release Q; or click a slot, a digit, Enter/Space/E,
-  // or a click while the mouse is captured. Esc, Q again (when opened by the button) or a click outside cancels.
-  // The list is fixed while the wheel is open, so the picked index always names the slot on screen.
-  const wheel = { open: false, hold: false, pick: -1, x: 0, y: 0, list: [] };
-  const WHEEL_DEAD_PX = 18, WHEEL_AIM_PX = 60; // UI feel: dead zone and the cap on the captured-mouse aim vector (px)
-  const wheelButtons = () => [...wheelEl.querySelectorAll('button')];
-  function setPick(i) {
-    wheel.pick = i;
-    wheelButtons().forEach((b, j) => b.classList.toggle('on', j === i));
-    $s('emote-name').textContent = i >= 0 ? wheel.list[i][2] : t('surface.emotesTitle');
-  }
-  function pickToward(dx, dy) { // a direction from the centre picks the nearest slot (slot 0 at the top, clockwise)
-    if (Math.hypot(dx, dy) < WHEEL_DEAD_PX) return;
-    const n = wheel.list.length, ang = (Math.atan2(dx, -dy) + Math.PI * 2) % (Math.PI * 2);
-    setPick(Math.round(ang / (Math.PI * 2 / n)) % n);
-  }
-  function openWheel(hold) {
-    if (!world?.avatar || dlg.open || s.departing) return;
-    wheel.list = emotes();
-    wheelButtons().forEach(b => b.remove());
-    wheel.list.forEach(([kind, icon, label], i) => wheelEl.insertAdjacentHTML('beforeend', `<button type="button" role="menuitem" data-emote="${kind}" style="--a:${i * 360 / wheel.list.length}deg">${icon}<small>${label}</small></button>`));
-    Object.assign(wheel, { open: true, hold, x: 0, y: 0 });
-    setPick(-1);
-    wheelEl.hidden = false; s.keys.clear(); s.drag = null;
-  }
-  function closeWheel(play) {
-    if (!wheel.open) return;
-    const kind = wheel.list[wheel.pick]?.[0];
-    wheel.open = false; wheel.hold = false; wheelEl.hidden = true;
-    if (play && kind) playEmote(kind);
-  }
-  function aimWheel(dx, dy) { // captured mouse: add up the motion, capped so turning back answers at once
-    wheel.x += dx; wheel.y += dy;
-    const r = Math.hypot(wheel.x, wheel.y);
-    if (r > WHEEL_AIM_PX) { wheel.x *= WHEEL_AIM_PX / r; wheel.y *= WHEEL_AIM_PX / r; }
-    pickToward(wheel.x, wheel.y);
-  }
-  function aimWheelAt(x, y) { // free cursor: the direction from the wheel's centre, even with the cursor outside it
-    const r = wheelEl.getBoundingClientRect();
-    pickToward(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-  }
-  const WHEEL_KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowRight: [1, 0], KeyD: [1, 0], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0] };
-  function wheelKey(e) { // keys while the wheel is open; everything else stays blocked so the astronaut does not move
-    if (e.code === 'Escape') return closeWheel(false);
-    const dir = WHEEL_KEYS[e.code];
-    if (dir) { e.preventDefault(); return pickToward(dir[0] * 100, dir[1] * 100); }
-    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); return closeWheel(true); }
-    const n = +(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? 0);
-    if (n && n <= wheel.list.length) { e.preventDefault(); setPick(n - 1); closeWheel(true); }
-  }
-  wheelEl.addEventListener('pointerover', e => { // hovering a slot picks it (touch, pen, and a mouse over the wheel)
-    const b = e.target.closest('[data-emote]');
-    if (b) setPick(wheelButtons().indexOf(b));
+  // Emotes (the wheel, the poses, the kittens copying and posing, duo poses, multiplayer): web/emotes.js.
+  const E = window.ASTRO_EMOTES.create({
+    THREE, t, $s, s, reduce, world: () => world, setMode, driverOf: id => driverOf(id),
+    busy: () => dlg.open || !!s.departing, toast: msg => ui.toast(msg), crewName: id => ui.crew.find(c => c.id === id)?.name ?? id,
   });
-  wheelEl.addEventListener('click', e => {
-    const b = e.target.closest('[data-emote]');
-    if (b) { setPick(wheelButtons().indexOf(b)); closeWheel(true); }
-    else if (!wheel.hold) closeWheel(false); // a tap on the wheel's empty middle cancels
-  });
-  $s('surface-emote').addEventListener('click', () => (wheel.open ? closeWheel(false) : openWheel(false)));
+  const { wheel, openWheel, closeWheel, wheelKey, aimWheel, aimWheelAt } = E;
   const goalsBox = $s('surface-goals-box'), goalsToggle = $s('surface-goals-toggle');
   function syncTouchLabels() {
-    if (touch) $s('surface-emote').textContent = t('surface.emotesTitle');
+    // Touch screens get the labels without the Q / V keys (surface.*Btn_touch, picked by t()).
+    $s('surface-emote').textContent = t('surface.emotesBtn');
+    $s('surface-camera').textContent = t('surface.cameraBtn');
   }
   syncTouchLabels();
   window.addEventListener('astro:lang', syncTouchLabels);
@@ -2679,23 +2663,41 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (matchMedia('(max-height:500px) and (orientation:landscape)').matches) setGoalsCollapsed(true);
     goalsToggle.addEventListener('click', () => setGoalsCollapsed(!goalsBox.classList.contains('is-collapsed')));
   }
-  function playEmote(kind) {
-    const a = world?.avatar;
-    if (!a) return;
-    endEmote();
-    if (kind === 'idle') return;
-    s.emote = { kind };
-    for (const p of a.props) p.visible = (kind === 'action');
-    if (kind === 'wave' || kind === 'salute' || kind === 'action') { a.emoteAction = a[kind]; a.emoteAction.reset().play(); }
-    if (s.mode === 'first') { s.emoteCam = true; setMode('third'); }
+  let mweheheAudio = null, mweheheNextAt = 0;
+  function stopMwehehe() {
+    if (!mweheheAudio) return;
+    if (!mweheheAudio.paused) mweheheAudio.pause();
+    mweheheAudio.currentTime = 0;
   }
-  function endEmote() {
-    if (!s.emote) return;
-    const a = world?.avatar;
-    if (a) for (const p of a.props) p.visible = false;
-    s.emote = null;
-    if (s.emoteCam) { s.emoteCam = false; setMode('first'); }
+  function updateMwehehe(now) {
+    const timeLeft = sim()?.surf.timerSec ?? 999;
+    let muted = false;
+    try { muted = localStorage.getItem('astro-romana-muted') === '1'; } catch {}
+    if (!s.ready || s.departing || muted || timeLeft > 20 || timeLeft <= 0 || !world?.terrain?.userData?.alienCat?.greeted) {
+      stopMwehehe();
+      return;
+    }
+    const distToShip = Math.max(0, Math.hypot(s.pos.x, s.pos.z) - BOARD_REACH);
+    const runSpeed = Math.max(1, RUN * doseOf(s.crew));
+    const eta = distToShip / runSpeed;
+    const ratio = clamp(eta / Math.max(0.5, timeLeft), 0, 1.4);
+    const rate = clamp(1.0 - ratio * 0.38, 0.45, 1.0);
+    if (!mweheheAudio) {
+      mweheheAudio = new Audio('mwehehe.MP3');
+      mweheheAudio.volume = 0.6;
+      mweheheAudio.preservesPitch = false;
+      mweheheAudio.mozPreservesPitch = false;
+      mweheheAudio.webkitPreservesPitch = false;
+    }
+    mweheheAudio.playbackRate = rate;
+    if (mweheheAudio.paused && now >= mweheheNextAt) {
+      mweheheAudio.currentTime = 0;
+      mweheheAudio.play()?.catch?.(() => {});
+      mweheheNextAt = now + 7000;
+    }
   }
+  function playEmote(kind) { E.play(kind); }
+  function endEmote() { E.end(); }
 
   // Compass strip: ±90° around the view heading; cardinal points, 15° ticks, the lander and each experiment.
   const compassEl = $s('surface-compass-strip');
@@ -2894,12 +2896,13 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const target = s.mode === 'first' ? s.yaw + Math.PI : speed ? Math.atan2(mx, mz) : s.bodyYaw;
     const d = Math.atan2(Math.sin(target - s.bodyYaw), Math.cos(target - s.bodyYaw));
     s.bodyYaw += s.mode === 'first' ? d : d * Math.min(1, dt * 10);
+    E.glidePlayer(dt);
     a.body.position.copy(s.pos); a.body.rotation.y = s.bodyYaw;
     if (s.emote && (speed || !s.grounded)) endEmote();
     const marching = s.emote?.kind === 'walk', walking = marching || (s.grounded && speed > 0) ? 1 : 0;
     a.walkW += (walking - a.walkW) * Math.min(1, dt * 8);
     a.emoteW += ((s.emote && a.emoteAction ? 1 : 0) - a.emoteW) * Math.min(1, dt * 10);
-    if (!s.emote && a.emoteAction && a.emoteW < .02) { a.emoteAction.stop(); a.emoteAction = null; a.emoteW = 0; }
+    if (!s.emote && a.emoteAction && a.emoteW < .02) { a.emoteAction.stop(); a.emoteAction = null; a.emoteW = 0; E.resetMorphs(a); }
     a.walk.setEffectiveWeight(a.walkW * (1 - a.emoteW)); a.idle.setEffectiveWeight((1 - a.walkW) * (1 - a.emoteW));
     a.emoteAction?.setEffectiveWeight(a.emoteW);
     a.walk.timeScale = marching ? 1 : clamp(speed / STRIDE, .6, 2.6);
@@ -2911,6 +2914,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     for (const o of world.avatars.values()) { // teammates wander, work in role animations, and wave back when looked at while stopped
       if (o === a) continue;
       if (driverOf(o.id) !== 'ai') { followRemote(o, dt); poseAvatar(o, dt); continue; } // another screen moves it
+      if (E.stepPartner(o, dt)) { poseAvatar(o, dt); continue; } // partner b of a duo pose
       if (o.wasRemote) { o.wasRemote = false; o.ai = { state: 'idle', last: 'idle', timer: 1.5, tx: o.pos.x, tz: o.pos.z, waveCd: 3 }; o.wave.stop(); o.salute.stop(); }
       if (rushing) {
         const [bx, bz] = CREW_BOARD[o.id] || [0, 3.2];
@@ -3020,6 +3024,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   }
   function takePose(data) {
     for (const [id, p] of Object.entries(data?.av || {})) {
+      if (p?.duo && driverOf(id) === 'player') E.onRequest(p.duo);
       const o = world?.avatars.get(id);
       if (o && driverOf(id) === 'player' && [p.x, p.y, p.z, p.yaw].every(Number.isFinite)) o.net = p;
     }
@@ -3033,15 +3038,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const far = Math.hypot(target.x - o.pos.x, target.z - o.pos.z) > SNAP_M, f = far ? 1 : 1 - Math.exp(-dt * FOLLOW_RATE);
       o.pos.x += (target.x - o.pos.x) * f; o.pos.y += (target.y - o.pos.y) * f; o.pos.z += (target.z - o.pos.z) * f;
       o.bodyYaw = far ? target.yaw : stepYaw(o.bodyYaw, target.yaw, dt * 10);
-      const anim = ['idle', 'walk', 'wave', 'salute', 'action'].includes(target.anim) ? target.anim : 'idle';
+      const anim = ['idle', 'walk', 'wave', 'salute', 'action'].includes(target.anim) || E.isPoseClip(target.anim) ? target.anim : 'idle';
       if (anim !== o.ai.state) {
         if (anim === 'wave') { o.action.stop(); o.salute.stop(); o.wave.reset().play(); } else o.wave.stop();
         if (anim === 'salute') { o.action.stop(); o.wave.stop(); o.salute.reset().play(); } else o.salute.stop();
         if (anim === 'action') o.action.reset().play();
+        E.remoteAnim(o, anim);
         o.ai.state = anim;
       }
     }
-    const waveW = o.ai.state === 'wave' ? 1 : 0, saluteW = o.ai.state === 'salute' ? 1 : 0, rest = 1 - Math.max(waveW, saluteW);
+    const waveW = o.ai.state === 'wave' ? 1 : 0, saluteW = o.ai.state === 'salute' ? 1 : 0, rest = 1 - Math.max(waveW, saluteW, E.remoteWeight(o));
     o.walkW += ((o.ai.state === 'walk' ? 1 : 0) - o.walkW) * Math.min(1, dt * 8);
     o.actW += ((o.ai.state === 'action' ? 1 : 0) - o.actW) * Math.min(1, dt * 8);
     if (o.ai.state !== 'action' && o.actW < .02) { o.action.stop(); o.actW = 0; }
@@ -3054,9 +3060,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   function sendPoses(now) {
     const a = world.avatar, av = {}, kind = s.emote?.kind;
     av[a.id] = { x: r2(s.pos.x), y: r2(s.pos.y), z: r2(s.pos.z), yaw: r2(s.bodyYaw),
-      anim: kind === 'wave' || kind === 'salute' || kind === 'action' ? kind : kind === 'walk' || s.speed > 0 ? 'walk' : 'idle', spd: r2(kind === 'walk' ? STRIDE : s.speed) };
+      anim: E.netAnim() ?? (kind === 'walk' || s.speed > 0 ? 'walk' : 'idle'), spd: r2(kind === 'walk' ? STRIDE : s.speed) };
+    const duo = E.duoRequest();
+    if (duo) av[a.id].duo = duo;
     if (net().isHost) for (const o of world.avatars.values()) {
-      if (o !== a && driverOf(o.id) === 'ai') av[o.id] = { x: r2(o.pos.x), y: r2(o.pos.y), z: r2(o.pos.z), yaw: r2(o.bodyYaw), anim: o.ai.state, spd: o.ai.state === 'walk' ? r2(WALK * .68) : 0 };
+      if (o !== a && driverOf(o.id) === 'ai') av[o.id] = { x: r2(o.pos.x), y: r2(o.pos.y), z: r2(o.pos.z), yaw: r2(o.bodyYaw), anim: E.aiAnim(o), spd: o.ai.state === 'walk' ? r2(WALK * .68) : 0 };
     }
     const text = JSON.stringify(av);
     if (text === poseText && now - poseSentAt < POSE_IDLE_MS) return;
@@ -3125,7 +3133,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     s.prompt = key; promptEl.hidden = !state; promptEl.disabled = state === 'locked' || state === 'done';
     if (!state) return;
     promptEl.className = 'surface-prompt' + (state === 'run' || state === 'board' ? '' : ' ' + state);
-    const keyLabel = t(touch ? 'surface.tapAction' : 'surface.keyAction');
+    const keyLabel = t(touchUi() ? 'surface.tapAction' : 'surface.keyAction');
     promptEl.textContent = state === 'board' ? t('surface.promptBoard', { key: keyLabel, done: surf?.completed.size ?? 0, total: tasks().length })
       : state === 'done' ? t('surface.promptDone', { id: e.id, title: e.title })
       : state === 'run' ? t('surface.promptRun', { key: keyLabel, id: e.id, title: e.title })
@@ -3353,6 +3361,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     updateSky();
     if (s.departing) {
+      stopMwehehe();
       const d = s.departing;
       d.t += dt;
       const climb = Math.max(0, d.t - 0.25);
@@ -3433,29 +3442,51 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     world.sky.position.copy(world.camera.position);
     world.sun.target.position.copy(s.pos); world.sun.position.copy(s.pos).addScaledVector(world.sunDir, 90);
     placeTags(now); updateCompass();
-    const cat = world.terrain?.userData?.alienCat;
-    if (cat && !reduce) {
-      const dist = Math.hypot(s.pos.x - cat.x, s.pos.z - cat.z);
-      const speed = dist < 4.5 ? 0.01 : 0.004;
-      const wig = Math.sin(now * speed) * (dist < 4.5 ? 0.22 : 0.1);
-      cat.antL.rotation.z = 0.24 + wig;
-      cat.antR.rotation.z = -0.24 - wig;
-      cat.tailGrp.rotation.y = Math.sin(now * 0.0045) * 0.25;
-      if (dist < 14) {
-        const targetYaw = Math.atan2(s.pos.x - cat.x, s.pos.z - cat.z) - cat.group.rotation.y;
-        const wrapped = Math.atan2(Math.sin(targetYaw), Math.cos(targetYaw));
-        cat.headGrp.rotation.y = clamp(wrapped, -0.65, 0.65);
-      } else {
-        cat.headGrp.rotation.y *= 0.92;
+    const ac = world.terrain?.userData?.alienCat;
+    if (ac && !reduce) {
+      const dist = Math.hypot(s.pos.x - ac.x, s.pos.z - ac.z);
+      if (ac.glint && ac.glintMat) {
+        world.camera.getWorldDirection(camDir);
+        const lookDot = (camDir.x * (ac.x - s.pos.x) + camDir.z * (ac.z - s.pos.z)) / Math.max(0.001, dist);
+        if (dist > 14 && lookDot > 0.85) {
+          const align = clamp((lookDot - 0.85) / 0.15, 0, 1);
+          const cyc = (now * 0.001) % 4.5;
+          const flash = cyc < 0.55 ? Math.sin(Math.PI * cyc / 0.55) ** 2 : 0;
+          if (flash > 0.02) {
+            ac.glint.visible = true;
+            ac.glintMat.opacity = align * flash * 0.95;
+            ac.glint.scale.setScalar(0.7 + clamp(dist / 45, 0, 1.8));
+            ac.glint.lookAt(world.camera.position);
+          } else {
+            ac.glint.visible = false;
+          }
+        } else {
+          ac.glint.visible = false;
+        }
       }
-      cat.catGroup.position.y = cat.baseY + (dist < 4.5 ? Math.abs(Math.sin(now * 0.008)) * 0.14 : 0);
+      for (const cat of ac.cats) {
+        const speed = dist < 4.5 ? 0.01 : 0.004;
+        const wig = Math.sin(now * speed + cat.phase) * (dist < 4.5 ? 0.22 : 0.1);
+        cat.antL.rotation.z = 0.24 + wig;
+        cat.antR.rotation.z = -0.24 - wig;
+        cat.tailGrp.rotation.y = Math.sin(now * 0.0045 + cat.phase) * 0.25;
+        if (dist < 14) {
+          const targetYaw = Math.atan2(s.pos.x - ac.x, s.pos.z - ac.z) - ac.group.rotation.y;
+          const wrapped = Math.atan2(Math.sin(targetYaw), Math.cos(targetYaw));
+          cat.headGrp.rotation.y = clamp(wrapped, -0.65, 0.65);
+        } else {
+          cat.headGrp.rotation.y *= 0.92;
+        }
+      }
     }
+    E.animateCats(now, dt);
+    updateMwehehe(now);
     if ((hudClock += dt) > .12) { hudClock = 0; updateHud(); }
     world.renderer.render(world.scene, world.camera);
   }
   requestAnimationFrame(frame);
   // Test and debug hook (Playwright, console): state, and a teleport next to a block.
-  window.ASTRO_SURFACE = { state: s, world: () => world, emote: kind => playEmote(kind), wheel: open => (open ? openWheel(false) : closeWheel(false)),
+  window.ASTRO_SURFACE = { state: s, world: () => world, emote: kind => playEmote(kind), poses: E.debug, wheel: open => (open ? openWheel(false) : closeWheel(false)),
     running: () => !!(s.ready && startEl.hidden && !dlg.open && !s.departing), loaded: () => !!(s.ready && startEl.hidden),
     boardReach: BOARD_REACH, boardSafeReach: BOARD_SAFE_R, playDeparture,
     sky: () => window.ASTRO_MARS_SKY?.now(ui.sites?.[s.site]),

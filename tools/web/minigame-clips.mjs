@@ -8,8 +8,11 @@
 //   npm run web:clips -- --only H-S1,L-O1      some of them (experiment ids or cockpit file ids)
 //   npm run web:clips -- --sheet <dir>         also write a contact sheet PNG per clip (for reviewing)
 //   npm run web:clips -- --lang pt             only some languages (default en,pt,es)
+//   npm run web:clips -- --input touch         the touch-screen take (assets/minigames/<lang>/touch/): touch texts
+//                                              (web/input-mode.js), a fingertip instead of the cursor, and keys shown
+//                                              as taps on the pilot's touchKeys buttons ({ code: selector })
 // An autopilot (tools/web/minigame-clips/<id>.mjs) default-exports
-//   { id, fileId?, seed?, level?, maxSeconds?, speed?, endHoldMs?, fps?, width?, setup?(p), play(p) }
+//   { id, fileId?, seed?, level?, maxSeconds?, speed?, endHoldMs?, fps?, width?, touchKeys?, setup?(p), play(p) }
 // (fps and width lower the size of a clip whose whole picture moves every frame, such as a scrolling ground).
 // and drives the page only through `p` (see makePage below): real CDP input, so the game sees trusted events, plus
 // an on-screen cursor and key cap that the clip shows. Clips are not byte-reproducible (they follow real time).
@@ -37,6 +40,9 @@ const argOf = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const only = argOf('--only')?.split(',').map(s => s.trim()).filter(Boolean) ?? null;
 const sheetDir = argOf('--sheet');
 const LANGS = ['en', 'pt', 'es']; // the game's languages: each gets its own set of clips (the guide falls back to en)
+const input = argOf('--input') || 'keys';
+if (!['keys', 'touch'].includes(input)) throw new Error('--input: use keys or touch');
+const touchTake = input === 'touch';
 const langs = (argOf('--lang') || LANGS.join(',')).split(',').map(s => s.trim()).filter(Boolean);
 if (langs.some(l => !LANGS.includes(l))) throw new Error(`--lang: use some of ${LANGS.join(', ')}`);
 
@@ -64,12 +70,18 @@ const OVERLAY = `(() => {
     #clip-cursor.down svg{transform:scale(.82)}
     #clip-cursor .ring{position:absolute;left:-11px;top:-11px;width:28px;height:28px;border:3px solid #F59E0B;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);opacity:0}
     #clip-cursor.down .ring{opacity:1}
+    #clip-cursor.finger svg{display:none}
+    #clip-cursor .tip{display:none;position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;background:#FFF7E6;border:2px solid #07020f;opacity:.55;transition:transform .05s}
+    #clip-cursor.finger .tip{display:block}
+    #clip-cursor.finger.down .tip{opacity:.95;transform:scale(.85)}
+    #clip-cursor.finger .ring{left:-19px;top:-19px;width:38px;height:38px}
+    .clip-tap{position:fixed;z-index:2147483647;pointer-events:none;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#FFF7E6;border:2px solid #07020f;box-shadow:0 0 0 4px #F59E0B;opacity:.9}
     #clip-keys{position:fixed;z-index:2147483647;pointer-events:none;display:flex;gap:6px}
     #clip-keys span{min-width:34px;padding:6px 10px;font:700 15px/1 'Chakra Petch',sans-serif;letter-spacing:.06em;text-align:center;color:#07020f;background:#F59E0B;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);box-shadow:inset 0 -3px 0 #b45309}\`;
   document.head.append(css);
   const cur = document.createElement('div');
   cur.id = 'clip-cursor'; cur.hidden = true;
-  cur.innerHTML = '<span class="ring"></span><svg width="22" height="26" viewBox="0 0 22 26"><path d="M1 1 L1 21 L6.5 16 L10 24.5 L14 22.8 L10.6 14.6 L18 14.6 Z" fill="#FFF7E6" stroke="#07020f" stroke-width="1.6" stroke-linejoin="bevel"/></svg>';
+  cur.innerHTML = '<span class="ring"></span><span class="tip"></span><svg width="22" height="26" viewBox="0 0 22 26"><path d="M1 1 L1 21 L6.5 16 L10 24.5 L14 22.8 L10.6 14.6 L18 14.6 Z" fill="#FFF7E6" stroke="#07020f" stroke-width="1.6" stroke-linejoin="bevel"/></svg>';
   const keys = document.createElement('div');
   keys.id = 'clip-keys';
   document.body.append(cur, keys);
@@ -77,18 +89,27 @@ const OVERLAY = `(() => {
     move(x, y) { cur.hidden = false; cur.style.transform = 'translate(' + x + 'px,' + y + 'px)'; },
     down(on) { cur.classList.toggle('down', on); },
     hide() { cur.hidden = true; },
+    finger() { cur.classList.add('finger'); },
+    taps(points) { document.querySelectorAll('.clip-tap').forEach(el => el.remove()); for (const pt of points) { const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = pt.x + 'px'; d.style.top = pt.y + 'px'; document.body.append(d); } },
     keys(labels, at) { keys.replaceChildren(...labels.map(l => Object.assign(document.createElement('span'), { textContent: l }))); keys.style.left = at.x + 'px'; keys.style.top = at.y + 'px'; },
   };
 })()`;
 
 // Key caps that are words follow the clip's language (the game's own buttons say "Espaço", "Espacio").
 const KEY_WORDS = { pt: { Space: 'Espaço' }, es: { Space: 'Espacio' } };
-function makePage(cdp, sessionId, getRect, lang = 'en') {
+function makePage(cdp, sessionId, getRect, lang = 'en', { touch = false, touchKeys = {} } = {}) {
   const send = (method, params) => cdp.send(method, params, sessionId);
   const held = new Map(); // code → label, for the key overlay
   const mouse = { x: 0, y: 0, down: false };
   const started = Date.now();
   const showKeys = async () => {
+    // Touch take: no key caps; each held key shows as a fingertip on its on-screen button (touchKeys).
+    if (touch) {
+      const points = [];
+      for (const code of held.keys()) { const sel = touchKeys[code]; const r = sel && await p.rect(sel); if (r) points.push({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); }
+      await p.evalRaw(`window.__clip && window.__clip.taps(${JSON.stringify(points)})`);
+      return;
+    }
     const r = getRect();
     await p.evalRaw(`window.__clip && window.__clip.keys(${JSON.stringify([...held.values()])}, { x: ${Math.round(r.x + r.width - 12 - 58 * held.size)}, y: ${Math.round(r.y + r.height - 44)} })`);
   };
@@ -241,11 +262,11 @@ async function recordOne(cdp, baseUrl, pilot, lang) {
     // No scrollbar: one appearing mid-clip (a taller page) would shift the recorded region sideways.
     await cdp.send('Emulation.setScrollbarsHidden', { hidden: true }, sessionId);
     cdp.on('Runtime.exceptionThrown', e => errors.push(e.exceptionDetails?.exception?.description || e.exceptionDetails?.text), sessionId);
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('astro-romana-settings', JSON.stringify({ language: '${lang}' })); } catch {}` }, sessionId);
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('astro-romana-settings', JSON.stringify({ language: '${lang}' })); } catch {}${touchTake ? " window.ASTRO_INPUT_FORCE = 'touch';" : ''}` }, sessionId);
 
     let rect = null;
     const getRect = () => rect;
-    const p = makePage(cdp, sessionId, getRect, lang);
+    const p = makePage(cdp, sessionId, getRect, lang, { touch: touchTake, touchKeys: pilot.touchKeys });
     p.baseUrl = baseUrl;
     p.navigate = async url => {
       const loaded = new Promise(resolve => { const fn = () => { cdp.off('Page.loadEventFired', fn, sessionId); resolve(); }; cdp.on('Page.loadEventFired', fn, sessionId); setTimeout(resolve, 15000); });
@@ -288,6 +309,7 @@ async function recordOne(cdp, baseUrl, pilot, lang) {
     }
     if (!rect) throw new Error('autopilot setup did not call p.frame(selector)');
     await p.evalRaw(OVERLAY);
+    if (touchTake) await p.evalRaw('window.__clip.finger()');
     await delay(250);
 
     const stop = startCapture(cdp, sessionId, getRect, pilot.fps ?? CLIP.fps, pilot.width ?? CLIP.width);
@@ -306,11 +328,12 @@ async function recordOne(cdp, baseUrl, pilot, lang) {
     }));
     const gif = encodeGif({ width, height, frames });
     const fileId = pilot.fileId || pilot.id.toLowerCase();
-    fs.mkdirSync(path.join(OUT_DIR, lang), { recursive: true });
-    fs.writeFileSync(path.join(OUT_DIR, lang, `${fileId}.gif`), gif);
-    if (sheetDir) { fs.mkdirSync(sheetDir, { recursive: true }); contactSheet(frames, width, height, path.join(sheetDir, `${lang}-${fileId}-sheet.png`)); }
+    const dir = touchTake ? path.join(OUT_DIR, lang, 'touch') : path.join(OUT_DIR, lang);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${fileId}.gif`), gif);
+    if (sheetDir) { fs.mkdirSync(sheetDir, { recursive: true }); contactSheet(frames, width, height, path.join(sheetDir, `${lang}-${touchTake ? 'touch-' : ''}${fileId}-sheet.png`)); }
     const seconds = frames.reduce((s, f) => s + f.delayMs, 0) / 1000;
-    return { fileId: `${lang}/${fileId}`, width, height, frames: frames.length, seconds: +seconds.toFixed(1), kb: Math.round(gif.length / 1024), timedOut, errors };
+    return { fileId: `${lang}/${touchTake ? 'touch/' : ''}${fileId}`, width, height, frames: frames.length, seconds: +seconds.toFixed(1), kb: Math.round(gif.length / 1024), timedOut, errors };
   } finally {
     await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
     await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});

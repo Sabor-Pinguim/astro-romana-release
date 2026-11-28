@@ -142,6 +142,11 @@ Análise de como o `index.html` se comporta em celulares e do que mudar para o j
 - [x] Se o jogo passar a usar `viewport-fit=cover`, aplicar `env(safe-area-inset-*)` nas barras fixas.
 - [x] Transformar o script de capturas em ferramenta (`tools/web/`) e rodá-lo nos 6 tamanhos a cada mudança de layout.
 
+## Pendências
+
+- [ ] **Clipes do guia no modo toque:** os textos e botões já trocam entre teclado e toque (`web/input-mode.js`, chaves `_touch`), mas os GIFs do guia "?" ainda são só os de teclado. Falta gravar `npm run web:clips -- --input touch` (24 clipes × 3 idiomas, ~40 min), conferir as folhas de contato e ligar `TOUCH_CLIPS` em `web/minigame-guide.js`.
+- [ ] **Clipe `cockpit-landing`:** o piloto não chega mais ao minigame de descida, que agora só aparece numa emergência no passo 3 (`flight.emergencyStep`). O piloto precisa forçar essa emergência, ou o clipe deve sair do guia.
+
 ## Decisões pendentes
 
 1. **Orientação:** manter o jogo completo nas duas orientações ou recomendar paisagem nas telas de jogo (cockpit e superfície), com um aviso de "gire o aparelho"?

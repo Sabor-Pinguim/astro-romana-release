@@ -65,6 +65,8 @@ Hips > Torso > Head
 
 ## 5.5 Animações
 - **Obrigatórias:** `idle_loop`, `walk_loop`, `wave`, `salute`, `action_loop` (a ação própria de cada personagem).
+- **Poses (`lib/poses.mjs`, em todos os avatares):** solo `pose_reach`, `pose_horns`, `pose_lean`; em dupla `duo_frame`, `duo_lean`, `duo_cross`, cada uma com `_a` e `_b` (um clipe por parceiro; onde cada um fica está em `conventions.duoPoses` no `manifest.json`). Tocam uma vez: entram com tranco, seguram respirando e voltam ao repouso. No jogo, quem as usa é `web/emotes.js` (roda de emotes, duplas e os gatinhos que ensinam as poses). As chaves são densas só na entrada e na saída (`at` em `buildClip`) para caber no orçamento de 400 KB; clipe novo aqui pesa ~9 KB por GLB.
+- **Formas de mão (morph targets):** `PartSet.add(..., { morph: { <nome>: transform } })` dá a uma peça outra posição num morph target da mesma mesh (sem mesh nova), e o clipe anima o peso com `m: { <nome>: peso }` no pivô. Hoje só a luva esquerda tem `horns` (indicador e mindinho erguidos), usada por `pose_horns`; os dois dedos ficam escondidos na palma no repouso. Corpo sem a forma (a `nancy`) só não recebe a trilha. Os avatares ficaram perto do limite (Oscar com 2.996 triângulos, GLBs com ~397 KB).
 - **Sufixo `_loop`:** o jogo toca em loop as animações terminadas em `_loop` (`idle_loop`, `walk_loop`, `action_loop`); `wave` e `salute` tocam uma vez.
 - **Definição:** cada animação é uma função `pose(u)` com `u ∈ [0, 1]`, com rotações em graus e posições em metros relativas ao repouso. Em loops, `pose(0)` precisa ser igual a `pose(1)`.
 - **Sinais de rotação:**

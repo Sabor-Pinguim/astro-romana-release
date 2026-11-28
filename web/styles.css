@@ -866,6 +866,8 @@
     .launchpad-count.fail{font-size:clamp(2rem,7vw,5rem);white-space:nowrap;text-shadow:0 4px 0 var(--crimson-alert),0 0 24px #11071f}
     .launchpad-skip{position:absolute;z-index:2;right:16px;bottom:16px;--a:var(--f1);--b:var(--f1)}
     .launchpad-skip kbd{font:600 .6rem var(--heading);padding:.1rem .35rem;background:#11071f99}
+    /* Key caps only make sense with a keyboard: on a touch screen (web/input-mode.js) every <kbd> hint goes away. */
+    [data-input="touch"] kbd{display:none!important}
     .launchpad-fade{position:absolute;z-index:3;inset:0;background:var(--bg-void);opacity:0;pointer-events:none;transition:opacity .35s}
     .launchpad-fade.on{opacity:1}
     .kir-row{display:flex;gap:8px;align-items:stretch;margin:.3rem 0}
@@ -1176,12 +1178,6 @@
     .compass-strip .cmp-mark.done{background:var(--safe);clip-path:var(--diamond)}
     .compass-needle{position:absolute;left:50%;top:0;width:2px;height:34px;margin-left:-1px;background:var(--mars-orange)}
     .compass-readout{display:block;margin-top:5px;text-align:center;font:700 .64rem var(--heading);letter-spacing:.14em;color:var(--starlight-cream);text-shadow:0 1px 3px #000c}
-    .emote-wheel{position:absolute;z-index:7;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;background:#11071ff0;clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
-    .emote-wheel[hidden]{display:none}
-    .emote-wheel button{--a:0deg;position:absolute;left:50%;top:50%;width:86px;height:86px;margin:-43px 0 0 -43px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:2rem/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;color:var(--starlight-cream);background:var(--f3);clip-path:var(--hex);transform:rotate(var(--a)) translateY(-98px) rotate(calc(-1 * var(--a)));cursor:pointer}
-    .emote-wheel button small{font:700 .52rem var(--heading);letter-spacing:.1em;text-transform:uppercase}
-    .emote-wheel button.on{color:var(--bg-void);background:var(--solar-amber)}
-    .emote-name{position:absolute;left:50%;top:50%;translate:-50% -50%;font:700 .72rem var(--heading);letter-spacing:.14em;text-transform:uppercase;color:var(--starlight-cream)}
     .surface-goals{width:min(330px,46vw);padding:14px 14px 12px}
     .surface-goals-toggle{width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
     .surface-goals-caret{font-size:.7rem;color:var(--solar-amber);transition:rotate .15s}
@@ -1565,7 +1561,6 @@
       .surface-goals{width:100%;padding:8px 10px}
       .surface-compass{width:100%;max-width:none;flex:none}
       .surface-actions .label{display:none}
-      .emote-wheel{top:64%}
       .surface-goals li{padding:.3rem .5rem}
       .goal-name small{display:none}
       .surface-crew{left:8px;right:88px;bottom:calc(62px + env(safe-area-inset-bottom,0px));flex-wrap:nowrap;overflow-x:auto}
@@ -1830,8 +1825,16 @@
       .cockpit-deck>.meter .meter-value{font-size:.72rem}
       .cockpit-deck>.meter .meter-track{height:5px;margin:.15rem 2px .05rem}
       .minigame-card{padding:5px 8px;gap:3px}
-      #cockpit-minigame{flex:1;min-height:0}
+      /* The card fills the deck but never shrinks below its content (its chamfer clip would hide the rest while
+         the deck still scrolls to it); only the piloting steps squeeze their stretchable reticle to fit. */
+      #cockpit-minigame{flex:1 0 auto}
+      #cockpit-minigame:has(.kir-row){flex:1;min-height:0}
       #cockpit-minigame .kir-row{flex:1;min-height:100px;align-items:center}
+      /* HUD tags over the cabin view: one line each, flowing onto a second row instead of wrapping word by word. */
+      .cockpit-hud-top{top:8px;left:8px;right:8px;flex-wrap:wrap;gap:4px 6px}
+      .cockpit-hud-top .tag{padding:.32rem .55rem .32rem .7rem;font-size:.54rem;letter-spacing:.08em;white-space:nowrap}
+      #cockpit-view-tag{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      .cockpit-hud-right{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
       #cockpit-minigame .kir.kir-2d{height:auto;width:auto;max-height:none;max-width:55%;aspect-ratio:1;align-self:stretch}
       #cockpit-minigame .kir-pad{--kir-key-size:clamp(34px,11dvh,42px);gap:5px}
       #cockpit-minigame .kir-stats{margin-top:auto}
@@ -1950,3 +1953,13 @@
       .rotate-overlay{display:flex}
       html[data-portrait-ok] .rotate-overlay{display:none}
     }
+
+.dev-phase-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.dev-cat,.dev-accordion{background:rgba(15,10,30,.72);border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden}
+.dev-cat[open]{grid-column:1 / -1}
+.dev-cat>summary,.dev-accordion-summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;font-weight:700;color:var(--starlight-cream);user-select:none}
+.dev-cat>summary::-webkit-details-marker,.dev-accordion-summary::-webkit-details-marker{display:none}
+.dev-cat>summary::after,.dev-accordion-summary::after{content:"▸";font-size:.85rem;color:var(--solar-amber);transition:transform .15s ease}
+.dev-cat[open]>summary::after,.dev-accordion[open]>.dev-accordion-summary::after{transform:rotate(90deg)}
+.dev-cat .dev-phases{padding:0 12px 12px}
+.dev-accordion-body{padding:0 14px 14px;display:grid;gap:10px}

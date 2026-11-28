@@ -1,0 +1,20 @@
+/* Emote wheel (web/emotes.js). Everything inside scales with the wheel (container units), which grows when the
+   learned poses join the basic emotes (.is-big) and never outgrows the screen. */
+.emote-wheel{--size:300px;position:absolute;z-index:7;left:50%;top:50%;width:var(--size);height:var(--size);translate:-50% -50%;container-type:size;background:#11071ff0;clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
+.emote-wheel.is-big{--size:min(410px,94vw,86dvh)}
+.emote-wheel[hidden]{display:none}
+.emote-wheel button{--a:0deg;--slot:28.7cqmin;--ring:32.7cqmin;position:absolute;left:50%;top:50%;width:var(--slot);height:var(--slot);translate:-50% -50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:10.7cqmin/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;color:var(--starlight-cream);background:var(--f3);clip-path:var(--hex);transform:rotate(var(--a)) translateY(calc(-1 * var(--ring))) rotate(calc(-1 * var(--a)));cursor:pointer}
+.emote-wheel.is-big button{--slot:17.6cqmin;--ring:37.6cqmin;font-size:6.6cqmin}
+.emote-wheel button small{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 max(.46rem,2.5cqmin) var(--heading);letter-spacing:.08em;text-transform:uppercase}
+.emote-wheel.is-big button small{font-size:max(.42rem,2.1cqmin)}
+.emote-wheel button.on{color:var(--bg-void);background:var(--solar-amber)}
+/* A duo pose: a violet diamond in the corner; dimmed while nobody is close enough to do it with. */
+.emote-wheel button.is-duo::before{content:"";position:absolute;top:16%;right:22%;width:12%;height:12%;background:var(--amethyst);clip-path:var(--diamond)}
+.emote-wheel button.is-off{opacity:.45;filter:grayscale(.8)}
+.emote-wheel button.is-off.on{opacity:.75}
+.emote-name{position:absolute;left:50%;top:50%;translate:-50% -50%;max-width:40cqmin;text-align:center;font:700 max(.6rem,3.6cqmin) var(--heading);letter-spacing:.14em;text-transform:uppercase;color:var(--starlight-cream)}
+.emote-wheel.is-big .emote-name{max-width:52cqmin;font-size:max(.6rem,3cqmin)}
+@media (max-width:640px){
+  .emote-wheel{top:64%}
+  .emote-wheel.is-big{top:58%}
+}
