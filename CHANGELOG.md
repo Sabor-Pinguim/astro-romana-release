@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.11.8] - 2026-11-28
+
+### Added
+- **Live star gauge in minigames:** Added `host.starGauge()` in `web/minigames/core.js` and `web/minigames.css` so stars drain right-to-left with a vertical cut as secondary criteria are spent (supporting 3 or 4 stars), wired into `h-o1`, `h-o2`, `l-o2`, `l-s1`, `l-s2`, `m-s1`, and `m-s6` with translations in `en`, `pt`, and `es`.
+- **Fail-screen accidental click lock:** Disabled the retry and give-up buttons on the minigame fail screen for 1.5s (`web/minigames/core.js`) to prevent accidental clicks at the end of a run.
+
 ## [1.11.7] - 2026-11-28
 
 ### Fixed

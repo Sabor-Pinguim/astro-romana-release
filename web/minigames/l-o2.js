@@ -230,6 +230,7 @@
       // Meters
       mWear.set(wear / 100, wear > WEAR_STAR ? 'danger' : wear > 55 ? 'warn' : 'info');
       mWear.label(t('wearLabel', { pct: Math.round(wear) }));
+      host.starGauge([1, 1, wear > WEAR_STAR ? 0 : clamp((WEAR_STAR - wear) / WEAR_STAR, 0.05, 1)], host.tc('gauge.wear'));
       mData.set(clean / totalGb);
       mData.label(t('dataLabel', { got: gb(clean), total: gb(totalGb) }));
       if (status) host.status(status);

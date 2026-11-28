@@ -181,6 +181,8 @@
       needle.className = `mg-needle${steady ? ' is-good' : Math.abs(err) > GAUGE_DEG ? ' is-cold' : ''}`;
       mFuel.label(t('fuelLabel', { left: U().decimal(fuel, 2), total: U().decimal(L.fuel, 2) }));
       mFuel.set(fuel / L.fuel, fuel < L.fuel * 0.25 ? 'danger' : 'warn');
+      const lim3 = L.fuelMin * P.three + 0.5, lim2 = L.fuelMin * P.two + 0.5;
+      host.starGauge([1, clamp((lim2 - used) / Math.max(1e-6, lim2 - lim3), 0, 1), clamp((lim3 - used) / Math.max(1e-6, lim3), 0, 1)], host.tc('gauge.fuel'));
       mEcho.label(t('echoLabel', { pct: Math.round((echo / L.hold) * 100) }));
       mEcho.set(echo / L.hold, echo / L.hold >= DATA[1] ? '' : 'info');
       for (const [key, b] of Object.entries(buttons)) b.disabled = ended || fuel + 1e-9 < (key.startsWith('tap') ? TAP_COST : 1);
