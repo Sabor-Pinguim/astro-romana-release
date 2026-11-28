@@ -337,6 +337,12 @@
   let editingPlayerName = false;
   let mpTab = 'browse'; // 'browse' | 'create'
   let mpExpanded = false;
+  let soloSelected = false;
+  const formatRoomName = raw => {
+    const s = String(raw || '').trim();
+    const m = s.match(/^(.+)'s Crew$/i);
+    return m ? t('lobby.room.defaultName', { name: m[1].trim() }) : s;
+  };
 
   function syncMpExpansionUI() {
     const netReady = net.enabled && net.available();
@@ -348,7 +354,7 @@
       if (expanded) soloCard.setAttribute('aria-hidden', 'true');
       else soloCard.removeAttribute('aria-hidden');
       soloCard.inert = expanded;
-      soloCard.classList.toggle('selected', net.mode === 'solo' && !expanded);
+      soloCard.classList.toggle('selected', soloSelected && net.mode === 'solo' && !expanded);
     }
     mpCard?.classList.toggle('selected', expanded || net.mode !== 'solo');
     const modeTitle = $('#lobby-step-mode .dossier-title');
@@ -702,8 +708,10 @@
         $('#mp-room-private').addEventListener('change', e => { draftRoomPrivate = e.target.checked; });
         $('#mode-create-btn').addEventListener('click', () => {
           if (!ensurePlayerName()) return;
+          const typedName = $('#mp-room-name').value.trim();
+          const pName = net.getPlayerName?.() || '';
           enterRoom(() => net.create('lobby', {
-            name: $('#mp-room-name').value,
+            name: typedName || (pName ? t('lobby.room.defaultName', { name: pName }) : ''),
             password: $('#mp-room-password').value,
             isPrivate: $('#mp-room-private').checked,
           }), () => setLobbyStep('difficulty'));
@@ -721,10 +729,11 @@
       mpCta.dataset.viewKey = viewKey;
       mpVis.innerHTML = `<div class="mode-figure-group"><span class="mode-badge-top">${COOP_ICON} ${esc(t('lobby.setup.coopSquadBadge'))}</span><div class="mode-squad">${crew.map(p=>`<div class="mode-avatar" style="--crew:${p.color}">${astronaut(p)}</div>`).join('')}</div></div>`;
       mpCta.innerHTML = `<button class="button amber" type="button" id="mode-continue-room">${t('lobby.roomBrowser.continueHostBtn')}</button>`;
+      const roomLabel = formatRoomName(net.roomName);
       mpFoot.innerHTML = `<div class="mode-room-active">
         <span class="micro">${t('lobby.room.label')}</span>
         <strong class="room-code">${esc(net.code)}</strong>
-        ${net.roomName ? `<span class="tag">${esc(net.roomName)}</span>` : ''}
+        ${roomLabel ? `<span class="tag">${esc(roomLabel)}</span>` : ''}
         ${net.hasPassword ? `<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>` : ''}
         ${net.isPrivate ? `<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>` : ''}
         <button class="button quiet" type="button" id="mode-copy-btn">${t('lobby.roomBrowser.copyLinkShort')}</button>
@@ -813,7 +822,8 @@
       const kick=net.isHost&&!isYou?`<button class="room-kick${armed?' is-armed':''}" type="button" data-kick="${esc(p.id)}" data-name="${esc(pName)}" aria-label="${esc(t('lobby.room.kick',{name:pName}))}" title="${esc(t('lobby.room.kick',{name:pName}))}">${armed?esc(t('lobby.room.kickConfirm')):'×'}</button>`:'';
       return `<span class="tag room-player${isYou?' is-you':''}">${esc(pName)}${kick}</span>`;
     }).join('');
-    panel.innerHTML=`<div class="room-head"><span class="micro">${t('lobby.room.label')}</span><strong class="room-code">${esc(net.code)}</strong>${net.roomName?`<span class="tag">${esc(net.roomName)}</span>`:''}${net.hasPassword?`<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>`:''}${net.isPrivate?`<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>`:''}<button class="button" type="button" id="room-copy">${t('lobby.room.copyLink')}</button></div><span class="room-note">${lost?t('lobby.room.reconnecting'):net.isHost?t('lobby.room.hostNote'):t('lobby.room.guestNote')}</span>${!nameLocked?`<div class="room-name-edit"><span class="micro">${t('lobby.roomBrowser.playerNameLabel')}</span><input class="mp-input" id="room-player-name" maxlength="20" autocomplete="nickname" placeholder="${esc(t('lobby.roomBrowser.playerNamePlaceholder'))}"><button class="button secondary" type="button" id="room-name-confirm">${t('lobby.roomBrowser.confirmNameBtn')}</button></div>`:''}<div class="room-players"><span class="micro">${t('lobby.room.playersLabel')}</span><div class="room-player-list">${playersHtml}</div></div><button class="button primary room-leave-btn" type="button" id="room-leave">${t('lobby.room.leave')}</button>`;
+    const roomLabel=formatRoomName(net.roomName);
+    panel.innerHTML=`<div class="room-head"><span class="micro">${t('lobby.room.label')}</span><strong class="room-code">${esc(net.code)}</strong>${roomLabel?`<span class="tag">${esc(roomLabel)}</span>`:''}${net.hasPassword?`<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>`:''}${net.isPrivate?`<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>`:''}<button class="button" type="button" id="room-copy">${t('lobby.room.copyLink')}</button></div><span class="room-note">${lost?t('lobby.room.reconnecting'):net.isHost?t('lobby.room.hostNote'):t('lobby.room.guestNote')}</span>${!nameLocked?`<div class="room-name-edit"><span class="micro">${t('lobby.roomBrowser.playerNameLabel')}</span><input class="mp-input" id="room-player-name" maxlength="20" autocomplete="nickname" placeholder="${esc(t('lobby.roomBrowser.playerNamePlaceholder'))}"><button class="button secondary" type="button" id="room-name-confirm">${t('lobby.roomBrowser.confirmNameBtn')}</button></div>`:''}<div class="room-players"><span class="micro">${t('lobby.room.playersLabel')}</span><div class="room-player-list">${playersHtml}</div></div><button class="button primary room-leave-btn" type="button" id="room-leave">${t('lobby.room.leave')}</button>`;
     $('#room-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(net.link);toast(t('lobby.room.linkCopied'));}catch{prompt(t('lobby.room.copyPrompt'),net.link);}});
     $('#room-leave').addEventListener('click',()=>{leaveRoomToMenu();});
     // The armed player lives in kickArmed, so a redraw in between (a peers update) keeps the confirmation.
@@ -1811,8 +1821,18 @@
     else showScreen('menu');
   });
   $('#mode-solo-btn').addEventListener('click',()=>{
+    soloSelected = true;
+    syncMpExpansionUI();
     if(net.mode!=='solo'){void leaveRoomToMenu();return;}
     setLobbyStep('difficulty');
+  });
+  $('[data-mode-card="solo"]')?.addEventListener('click', e => {
+    if (e.target.closest('button, input, a, label')) return;
+    $('#mode-solo-btn')?.click();
+  });
+  $('[data-mode-card="multiplayer"]')?.addEventListener('click', e => {
+    if (mpExpanded || e.target.closest('button, input, a, label')) return;
+    $('#mode-mp-cta button:not(:disabled)')?.click();
   });
   $('#lobby-next').addEventListener('click',()=>{
     if(net.isGuest)return;

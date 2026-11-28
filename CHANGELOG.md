@@ -11,6 +11,13 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.11.9] - 2026-11-28
+
+### Fixed
+- **Play mode cards (`web/app.js`, `web/styles.css`):** Removed initial selected highlight on Singleplayer until clicked, added permanent red/amber card borders, enlarged astronaut figures inside the mode visual box, and made the entire Singleplayer and Multiplayer cards clickable.
+- **Difficulty screen responsiveness (`web/styles.css`):** Made difficulty cards and Nancy portraits scale responsively to fit without a vertical scrollbar and kept all 3 Nancy portraits visible on mobile portrait and landscape layouts.
+- **Room name localization & wrapping (`web/app.js`, `web/styles.css`):** Translated default `"<name>'s Crew"` room names (`lobby.room.defaultName`) and removed narrow `max-width` truncation on room name tags so they no longer clip.
+
 ## [1.11.8] - 2026-11-28
 
 ### Added
