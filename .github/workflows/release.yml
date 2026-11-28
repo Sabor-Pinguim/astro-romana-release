@@ -20,26 +20,138 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Extract version and changelog notes
+      - name: Extract metadata, changelog and contributors
         id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           node -e '
             const fs = require("fs");
-            const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const { execSync } = require("child_process");
+
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = pkg.version;
             const tag = `v${version}`;
+            const prerelease = /-(alpha|beta|rc)/i.test(version);
+            const threeVersion = (pkg.dependencies && pkg.dependencies.three) || "unknown";
+            let serverVersion = "unknown";
+            try {
+              serverVersion = JSON.parse(fs.readFileSync("multiplayer/package.json", "utf8")).version;
+            } catch {}
+
+            const sha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+            const shortSha = sha.slice(0, 7);
+
+            // Previous version tag (excluding current tag if it somehow exists)
+            const tags = execSync("git tag --sort=-v:refname", { encoding: "utf8" })
+              .split(/\r?\n/)
+              .map(s => s.trim())
+              .filter(s => s && s !== tag && /^v\d+\.\d+\.\d+/.test(s));
+            const prevTag = tags[0] || "";
+
+            // Extract section from CHANGELOG.md without regex multiline pitfalls
             const md = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
             const start = md.indexOf(`## [${version}]`);
-            let notes = "";
+            let changelog = "";
             if (start !== -1) {
               const bodyStart = md.indexOf("\n", start);
               if (bodyStart !== -1) {
                 const next = md.indexOf("\n## [", bodyStart);
-                notes = md.slice(bodyStart + 1, next === -1 ? undefined : next).trim();
+                changelog = md.slice(bodyStart + 1, next === -1 ? undefined : next).trim();
               }
             }
-            if (!notes) notes = `Release ${tag}`;
-            fs.writeFileSync("release-notes.md", notes + "\n");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\n`);
+            if (!changelog) changelog = `Release ${tag}.`;
+
+            // Collect commits & GitHub @handles since previous tag so GitHub renders the Contributors strip
+            let commitLines = [];
+            const contributors = new Set();
+            if (prevTag) {
+              try {
+                const raw = execSync(
+                  `gh api "repos/${process.env.REPO}/compare/${prevTag}...${sha}"`,
+                  { encoding: "utf8" }
+                );
+                const data = JSON.parse(raw);
+                for (const c of data.commits || []) {
+                  const subj = (c.commit?.message || "").split("\n")[0];
+                  const login = c.author?.login ? `@${c.author.login}` : (c.commit?.author?.name || "");
+                  if (c.author?.login) contributors.add(`@${c.author.login}`);
+                  commitLines.push(`- \`${c.sha.slice(0, 7)}\` ${subj}${login ? ` (${login})` : ""}`);
+                }
+              } catch {
+                // Fallback to local git log if API compare fails
+                const log = execSync(`git log ${prevTag}..HEAD --pretty=format:"- \`%h\` %s (%an)"`, { encoding: "utf8" }).trim();
+                if (log) commitLines = log.split("\n");
+              }
+            }
+
+            const zipName = `astro-romana-${tag}-web.zip`;
+            const repoUrl = `https://github.com/${process.env.REPO}`;
+            const sections = [
+              `> [!NOTE]`,
+              `> Download **\`${zipName}\`** under **Assets** below to run Astro Romana offline — extract the archive and open \`index.html\` in your browser.`,
+              ``,
+              `| Component | Version |`,
+              `| :--- | :--- |`,
+              `| **Game** | \`${version}\` |`,
+              `| **Multiplayer Server** | \`${serverVersion}\` |`,
+              `| **Three.js** | \`${threeVersion}\` |`,
+              `| **Commit** | [\`${shortSha}\`](${repoUrl}/commit/${sha}) |`,
+              ``,
+              `## What\x27s Changed`,
+              ``,
+              changelog,
+            ];
+
+            if (commitLines.length) {
+              sections.push(
+                ``,
+                `<details>`,
+                `<summary>Commits since ${prevTag} (${commitLines.length})</summary>`,
+                ``,
+                ...commitLines,
+                ``,
+                `</details>`
+              );
+            }
+
+            if (contributors.size) {
+              sections.push(``, `**Contributors:** ${[...contributors].join(", ")}`);
+            }
+
+            sections.push(
+              ``,
+              `---`,
+              ``,
+              `<details>`,
+              `<summary>Verify download integrity (SHA-256)</summary>`,
+              ``,
+              `\`\`\`bash`,
+              `# Linux / macOS`,
+              `sha256sum -c SHA256SUMS.txt`,
+              `\`\`\``,
+              ``,
+              `\`\`\`powershell`,
+              `# Windows PowerShell`,
+              `Get-FileHash ${zipName} -Algorithm SHA256`,
+              `\`\`\``,
+              ``,
+              `</details>`,
+              ``
+            );
+
+            const links = [];
+            if (prevTag) links.push(`**Full Changelog:** [${prevTag}...${tag}](${repoUrl}/compare/${prevTag}...${tag})`);
+            links.push(`[CHANGELOG.md](${repoUrl}/blob/${tag}/CHANGELOG.md)`);
+            links.push(`[Report an issue](${repoUrl}/issues)`);
+            sections.push(links.join(" · "));
+
+            fs.writeFileSync("release-notes.md", sections.join("\n") + "\n");
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${version}\ntag=${tag}\nprerelease=${prerelease}\nzip=${zipName}\n`
+            );
           '
 
       - name: Check if tag already exists
@@ -52,12 +164,30 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build offline web bundle and checksums
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          ZIP="${{ steps.meta.outputs.zip }}"
+          zip -r "$ZIP" index.html index.models.js index.terrain.*.js web assets \
+            -x "assets/minigames/README.md"
+          sha256sum "$ZIP" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Create GitHub Release
         if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ steps.meta.outputs.tag }}" \
-            --title "${{ steps.meta.outputs.tag }}" \
+          TAG="${{ steps.meta.outputs.tag }}"
+          ZIP="${{ steps.meta.outputs.zip }}"
+          FLAGS=()
+          if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            --title "Astro Romana $TAG" \
             --notes-file release-notes.md \
-            --target main
+            --target main \
+            "${FLAGS[@]}" \
+            "${ZIP}#Astro Romana ${TAG} — Offline Web Build (ZIP)" \
+            "SHA256SUMS.txt#SHA-256 Checksums"

@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.7] - 2026-11-28
+
+### Changed
+- **Professional GitHub Releases (`.github/workflows/release.yml`):** Upgraded the automated release workflow with a `[!NOTE]` quick-start callout, component version table (Game, Multiplayer Server, Three.js, Commit), collapsible commit log and `@contributors` list since the previous tag, `Full Changelog` comparison link, pre-release auto-detection, and attached downloadable `astro-romana-vX.Y.Z-web.zip` offline build + `SHA256SUMS.txt` checksums with human-readable asset labels.
+
 ## [1.12.6] - 2026-11-28
 
 ### Fixed
