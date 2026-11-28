@@ -3342,7 +3342,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   let last = performance.now(), hudClock = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    // dt is capped for the simulation (one slow frame must not move things too far); the departure is a cutscene and
+    // follows the clock (capped only for a tab coming back), so it lasts its 5 s even at 3 fps (software WebGL in CI).
+    const realDt = Math.min(.5, (now - last) / 1000), dt = Math.min(.1, realDt); last = now;
     // Leaving the surface (timer, results) must give the mouse back.
     if (world && document.pointerLockElement === world.renderer.domElement && !isActive('surface')) document.exitPointerLock();
     if (!world || !s.ready || !world.avatar || !isActive('surface') || !world.width) return;
@@ -3363,7 +3365,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (s.departing) {
       stopMwehehe();
       const d = s.departing;
-      d.t += dt;
+      d.t += realDt;
       const climb = Math.max(0, d.t - 0.25);
       const rocketY = d.groundY + climb * climb * 2.5;
       world.lander.position.set((Math.random() - .5) * .03, rocketY, (Math.random() - .5) * .03);

@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.1] - 2026-11-28
+
+### Fixed
+- **Smoke test in CI (`#results.active after boarding` timeout):** the departure cutscene advanced by the frame-capped dt (0.1 s), so at the ~3 fps of software WebGL its 5.2 s stretched past the test's 20 s. It now follows the clock (capped at 0.5 s for a tab coming back): board to results takes ~6.6 s at 2.5 fps (`web/views.js`).
+
 ## [1.12.0] - 2026-11-28
 
 ### Added
