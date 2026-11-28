@@ -11,6 +11,15 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.11.10] - 2026-11-28
+
+### Added
+- **Rocket planner wizard:** Added `#wizard-check` live problem diagnostics in `index.html`, step 1 issue counting in `web/app.js`, and beginner-friendly `reasons` copy across `web/locales/{en,pt,es}.js` so players see what is failing and how to fix it.
+- **Mars surface:** Added a low-poly 3D green alien cat easter egg peeking out from behind a boulder in `web/views.js` with interactive antenna/tail/head/hop animations.
+
+### Changed
+- **Styles & docs:** Updated `web/styles.css` and `docs/visual-identity.md`.
+
 ## [1.11.9] - 2026-11-28
 
 ### Fixed

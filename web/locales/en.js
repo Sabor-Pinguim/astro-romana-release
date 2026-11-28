@@ -593,6 +593,10 @@
               action: 'Select Stage 1 →',
               checkReady: 'Blueprint ready',
               checkPending: 'Click a module on the rocket',
+              reasons: {
+                hasIssues: '{{issues}} system issue(s) found — click Next to fix them step by step',
+                ready: 'All rocket systems look ready for flight',
+              },
             },
             booster: {
               title: 'Stage 1 · Liftoff',
@@ -601,6 +605,13 @@
               action: 'Stage 1 Engines →',
               checkReady: 'Liftoff power looks good ({{twr}})',
               checkPending: 'Needs more liftoff power (now {{twr}})',
+              reasons: {
+                noEngine: 'Problem: Stage 1 has no engine — pick an engine on the right',
+                noTank: 'Problem: Stage 1 has no fuel tank — switch to Tanks and pick one',
+                mismatch: 'Problem: Engine and tank fuels do not match — pick a matching pair (e.g. LOX/RP-1)',
+                lowTwr: 'Problem: Too weak to lift off (TWR {{twr}}) — pick a stronger engine or lighter tank',
+                ready: 'Stage 1 liftoff power is good (TWR {{twr}})',
+              },
             },
             staging: {
               title: 'Upper Stage',
@@ -609,6 +620,11 @@
               action: 'Open Upper Stage →',
               checkReady: 'Reaches Earth orbit ({{dv}})',
               checkPending: 'Not enough reach for orbit yet ({{dv}})',
+              reasons: {
+                fixStage1: 'Problem: Fix Stage 1 engine and tank first before adding upper-stage reach',
+                lowDv: 'Problem: Not enough reach for orbit ({{dv}} / {{leo}}) — click "+" to add an upper booster stage',
+                ready: 'Reaches Earth orbit ({{dv}} / {{leo}})',
+              },
             },
             mars: {
               title: 'Reaching Mars',
@@ -617,6 +633,11 @@
               action: 'Booster Tanks →',
               checkReady: 'Ready to reach Mars!',
               checkPending: 'Mars is still out of reach',
+              reasons: {
+                fixOrbit: 'Problem: Reach Earth orbit first, then add fuel for the Mars transfer',
+                lowMars: 'Problem: Not enough fuel for Mars ({{marsDv}} / {{transfer}}) — pick a larger upper tank',
+                ready: 'Enough fuel to reach Mars ({{marsDv}})',
+              },
             },
             bays: {
               title: 'Cruise Power',
@@ -625,6 +646,10 @@
               action: 'Bay → Power →',
               checkReady: 'Power surplus ({{gen}} / {{draw}} W)',
               checkPending: 'Power shortage ({{gen}} / {{draw}} W)',
+              reasons: {
+                deficit: 'Problem: Power deficit ({{gen}} / {{draw}} W) — install solar panels or an MMRTG in a Bay',
+                ready: 'Power surplus ({{gen}} / {{draw}} W)',
+              },
             },
             cabin: {
               title: 'Crew Cabin',
@@ -633,6 +658,10 @@
               action: 'Open Cabin →',
               checkReady: '{{used}} of {{total}} installed',
               checkPending: 'Install at least 1 cabin module',
+              reasons: {
+                empty: 'Problem: Cabin is empty (0 / {{total}}) — install at least 1 crew or safety module',
+                ready: '{{used}} of {{total}} cabin modules installed',
+              },
             },
             launch: {
               title: 'Ready to Launch',
@@ -641,6 +670,11 @@
               action: 'Launch Review →',
               checkReady: 'All set for launch!',
               checkPending: '{{issues}} warning(s) to review',
+              reasons: {
+                overBudget: 'Problem: Over budget ({{cost}} / {{budget}}) — swap to cheaper parts',
+                issues: 'Problem: {{issues}} system issue(s) remain — use the yellow steps above to fix them',
+                ready: 'All systems nominal ({{cost}} / {{budget}}) — ready to launch!',
+              },
             },
           },
         },

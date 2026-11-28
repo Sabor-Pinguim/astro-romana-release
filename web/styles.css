@@ -792,6 +792,7 @@
     .flight-cutscene{position:fixed;inset:0;z-index:1000;overflow:hidden;background:radial-gradient(circle at 22% 76%,#33164d 0%,#120822 48%,#06040f 100%)}
     .flight-cutscene[hidden]{display:none}
     .cutscene-stage{position:absolute;inset:0;z-index:1}
+    .cutscene-stage>canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
     .cutscene-stepper{position:absolute;top:0;left:0;right:0;z-index:6;gap:2px;width:100%;margin:0;padding:12px clamp(14px,3vw,44px) 18px;pointer-events:none;background:linear-gradient(180deg,#090616e8 0%,#120822b8 62%,transparent 100%)}
     .cutscene-stepper .flight-phase{min-height:42px;padding:.42rem 1.3rem .42rem .75rem;color:#d9d4e7;background:#171333b8;box-shadow:inset 0 0 0 1px #ffffff12,0 5px 16px #05020c40;backdrop-filter:blur(7px)}
     .cutscene-stepper .flight-phase-fill{background:#8f241ecc}

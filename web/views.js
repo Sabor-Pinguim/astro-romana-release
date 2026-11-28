@@ -1439,61 +1439,89 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     let mView = null, mActive = false, mKind = 'mars', mStart = 0, mDur = 15, mRaf = 0;
     let marsMesh = null, marsSystem = null, moonOrbits = [], earthGrp = null, upperGrp = null, cabinGrp = null, nebulaGrp = null;
     let signalRings = [], starLayers = [], sparkles = [];
-    // 'earthTransfer' (leaving Earth): the rocket starts small at the bottom left with its engines lit, drops stage 1
-    // on the way and climbs to the right, growing as it nears the camera. The path is in screen space (NDC x, y) with
-    // the distance from the camera as the third value, so it frames the same on any screen. Cinematic, not physics.
+    // 'earthTransfer' (leaving Earth): the rocket lifts off small at the bottom left with its engines lit, pitches over,
+    // drops stage 1 and flies toward the camera along a curve that levels off, leaving through the right edge. The path
+    // is in screen space (NDC x, y) with the distance from the camera as the third value, so it frames the same on any
+    // screen, and the nose follows the curve as it shows on screen. Cinematic, not physics.
+    const mix = ([a, b], k) => a + (b - a) * k;
     const ASCENT = {
-      // Distances stay short enough that the rocket is always in front of the Earth's limb.
-      path: new THREE.CatmullRomCurve3([[-0.58, -0.66, 9.5], [-0.50, -0.38, 9.2], [-0.32, -0.12, 8.8], [-0.02, 0.03, 8.3], [0.26, 0.08, 7.9], [0.44, 0.10, 7.5]]
-        .map(([x, y, d]) => new THREE.Vector3(x, y, d))),
-      length: [0.42, 1.9], // the whole stack's length in world units, start → end: it grows as it comes closer
-      tilt: [88, 50], // nose elevation above the horizon in degrees, start → end
-      roll: -0.5, // turn about its own axis so the side of the stack shows
-      separationAt: 2.5, // seconds, updated from the active flight cutscene
-      relight: 0.05, // the flame stays off this much longer after the separation, then the next stage lights
+      start: [-0.6, -0.6], // NDC of the first frame: bottom left, just above the caption card
+      span: 1.72, // length of the path on screen in screen heights (laid out for 16:9): it leaves the right edge at the end
+      // Nose angle on screen in degrees along the path (s = 0..1): a gravity turn off the pad (88° easing down to the
+      // climb), then a steady 14° climb that levels off before the rocket leaves the frame.
+      pitch: s => 74 * Math.exp(-((s / 0.11) ** 1.5)) + 14 * (1 - THREE.MathUtils.smoothstep(s, 0.5, 0.8)),
+      // Distance from the camera, start → end, falling as (1 − s)²: it rushes in near the end. Far enough at the start
+      // to stay in front of the Earth's limb.
+      dist: [9.6, 1.9],
+      length: [0.42, 0.72], // the whole stack's length in world units, start → end
+      face: 22, // degrees the nose turns toward the camera by the end, as it flies past
+      roll: [-0.3, -0.9], // slow turn about its own axis (radians) so the side of the stack shows
+      separationAt: 2.5, // seconds, updated from the active flight cutscene (stage 1 drops away)
+      relight: 0.04, // the flame stays off this much longer after the separation, then the next stage lights
     };
+    ASCENT.path = (() => {
+      const N = 48, ds = 1 / N, pts = [];
+      let x = 0, y = 0; // screen heights from the start
+      for (let i = 0; i <= N; i++) {
+        const s = i * ds;
+        pts.push(new THREE.Vector3(ASCENT.start[0] + x * 2 * 9 / 16, ASCENT.start[1] + y * 2, mix(ASCENT.dist, 1 - (1 - s) ** 2)));
+        const a = THREE.MathUtils.degToRad(ASCENT.pitch(s + ds / 2));
+        x += Math.cos(a) * ds * ASCENT.span;
+        y += Math.sin(a) * ds * ASCENT.span;
+      }
+      return new THREE.CatmullRomCurve3(pts);
+    })();
     let ascentHasBooster = true;
     let stackGroups = [], stackBottoms = [], stackHeight = 1, flameGrp = null, dropped = null;
     const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), rollQ = new THREE.Quaternion();
     const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_Z = new THREE.Vector3(0, 0, 1);
-    const mix = ([a, b], k) => a + (b - a) * k;
-    // Engine flame: an amber outer cone and a cream core pointing down (−Y) from y = 0, additive and unlit.
+    // Engine flame pointing down (−Y) from y = 0, unlit: an amber outer cone drawn normally, so it still reads over the
+    // bright Earth, and a cream core added on top for the glow.
     function makeFlame(radius, length) {
       const g = new THREE.Group();
-      const cone = (r, h, color, opacity) => {
+      const cone = (r, h, color, opacity, blending) => {
         const geo = new THREE.ConeGeometry(r, h, 7, 1, true);
         geo.rotateX(Math.PI); geo.translate(0, -h / 2, 0);
-        return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending, depthWrite: false, side: THREE.DoubleSide }));
       };
-      g.add(cone(radius, length, 0xf59e0b, 0.85), cone(radius * 0.55, length * 0.6, 0xfff7e6, 0.95));
+      g.add(cone(radius, length, 0xf59e0b, 0.9, THREE.NormalBlending), cone(radius * 0.55, length * 0.6, 0xfff7e6, 0.95, THREE.AdditiveBlending));
       return g;
     }
     // One frame of the climb; p is the share of the cutscene played (0..1).
     function ascent(p, elapsed) {
       const cam = mView.camera;
       cam.updateMatrixWorld();
-      const e = Math.min(1, p * (0.55 + 0.45 * p)); // slow off the pad, faster higher up
-      const at = k => { const s = ASCENT.path.getPoint(Math.min(1, Math.max(0, k))); return tmpV.set(s.x, s.y, 0.5).unproject(cam).sub(cam.position).normalize().multiplyScalar(s.z).add(cam.position); };
+      const ease = q => Math.min(1, q * (0.5 + 0.5 * q)); // slow off the pad, faster all the way
+      const e = ease(p);
+      const at = (k, out) => {
+        const s = ASCENT.path.getPoint(Math.min(1, Math.max(0, k)));
+        return out.set(s.x, s.y, 0.5).unproject(cam).sub(cam.position).normalize().multiplyScalar(s.z).add(cam.position);
+      };
       if (ascentHasBooster && !dropped && elapsed >= ASCENT.separationAt && stackGroups.length > 1) {
-        const ahead = at(e + 0.02).clone(), here = at(e).clone(), stage1 = stackGroups[0];
+        const stage1 = stackGroups[0], dt = 0.02;
         mView.scene.attach(stage1); // leaves the stack where it is, in world space
-        dropped = { obj: stage1, t0: elapsed, p0: stage1.position.clone(), q0: stage1.quaternion.clone(), dir: ahead.sub(here).normalize() };
+        const vel = at(ease(p + dt), new THREE.Vector3()).sub(at(e, tmpW)).divideScalar(dt * mDur); // the rocket's, per second
+        dropped = { obj: stage1, t0: elapsed, p0: stage1.position.clone(), q0: stage1.quaternion.clone(), vel, away: stage1.position.clone().sub(cam.position).normalize() };
       }
-      upperGrp.position.copy(at(e));
+      at(e, upperGrp.position);
       upperGrp.scale.setScalar(mix(ASCENT.length, e) / stackHeight);
-      // Nose up and to the right: a roll about the rocket's own axis (Y), then the tilt in the screen plane (Z).
-      upperGrp.quaternion.setFromAxisAngle(AXIS_Z, THREE.MathUtils.degToRad(mix(ASCENT.tilt, e)) - Math.PI / 2)
-        .multiply(rollQ.setFromAxisAngle(AXIS_Y, ASCENT.roll));
-      if (dropped) { // slower than the rocket, pulled down and away from the camera, tumbling
+      // Nose along the path as it shows on screen, turned toward the camera near the end, then a roll about its own axis.
+      const tan = ASCENT.path.getTangent(Math.min(1, e));
+      const pitch = Math.atan2(tan.y, tan.x * cam.aspect), face = THREE.MathUtils.degToRad(ASCENT.face) * e * e;
+      tmpV.set(Math.cos(pitch) * Math.cos(face), Math.sin(pitch) * Math.cos(face), Math.sin(face)).applyQuaternion(cam.quaternion);
+      upperGrp.quaternion.setFromUnitVectors(AXIS_Y, tmpV).multiply(rollQ.setFromAxisAngle(AXIS_Y, mix(ASCENT.roll, e)));
+      if (dropped) { // keeps part of the rocket's speed, drifts away from the camera and falls, tumbling
         const since = elapsed - dropped.t0;
-        dropped.obj.position.copy(dropped.p0).addScaledVector(dropped.dir, 0.9 * since).add(tmpW.set(-0.35 * since, -0.9 * since * since, -1.6 * since));
-        dropped.obj.quaternion.copy(dropped.q0).multiply(tmpQ.setFromAxisAngle(AXIS_Z, -1.4 * since));
+        dropped.obj.position.copy(dropped.p0).addScaledVector(dropped.vel, 0.45 * since).addScaledVector(dropped.away, 1.2 * since);
+        dropped.obj.position.y -= 0.9 * since * since;
+        dropped.obj.quaternion.copy(dropped.q0).multiply(tmpQ.setFromAxisAngle(AXIS_Z, -1.6 * since));
       }
       if (flameGrp) {
         flameGrp.visible = !dropped || elapsed >= ASCENT.separationAt + ASCENT.relight * mDur;
         flameGrp.position.y = stackBottoms[Math.min(dropped ? 1 : 0, stackBottoms.length - 1)];
-        const flick = reduce ? 1 : 1 + 0.12 * Math.sin(elapsed * 38) + 0.08 * (Math.random() - 0.5), k = dropped ? 0.8 : 1;
-        flameGrp.scale.set(k, k * flick, k);
+        // The upper stage's engine is smaller: a narrower, shorter flame.
+        const flick = reduce ? 1 : 1 + 0.12 * Math.sin(elapsed * 38) + 0.08 * (Math.random() - 0.5), k = dropped ? 0.6 : 1;
+        flameGrp.scale.set(k, k * (dropped ? 0.8 : 1) * flick, k);
       }
     }
     const camRefuel = new THREE.Vector3(0, 0.35, 9.2);
@@ -1675,7 +1703,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       upperGrp.updateMatrixWorld(true);
       stackGroups = groups; stackHeight = Math.max(1e-3, y);
       stackBottoms = groups.map(g => new THREE.Box3().setFromObject(g).min.y);
-      flameGrp = makeFlame(new THREE.Box3().setFromObject(groups[0]).getSize(tmpW).x * 0.42, y * 0.34);
+      flameGrp = makeFlame(new THREE.Box3().setFromObject(groups[0]).getSize(tmpW).x * 0.5, y * 0.5);
       flameGrp.visible = false;
       upperGrp.add(flameGrp);
 
@@ -2222,6 +2250,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       }
       const hf = heightField(mesh);
       gltf.scene.add(scatterRocks(hf, entry.site.id));
+      const alienCat = buildAlienCat(hf);
+      gltf.scene.add(alienCat.group);
+      gltf.scene.userData.alienCat = alienCat;
       return { info: entry.site, scene: gltf.scene, hf, ring };
     })().catch(err => { terrains.delete(id); throw err; }));
     return terrains.get(id);
@@ -2269,6 +2300,98 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     rocks.castShadow = false;
     rocks.receiveShadow = true;
     return rocks;
+  }
+  function buildAlienCat(hf) {
+    const x = -14.5, z = 11.5, group = new THREE.Group();
+    group.position.set(x, hf.at(x, z), z);
+    group.rotation.y = Math.atan2(-x, -z);
+
+    // Martian boulder the alien kitten peeks out from behind
+    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), flat(0x522a1a, 0.95));
+    boulder.scale.set(1.15, 0.72, 0.9);
+    boulder.position.set(0, 0.35, 0.55);
+    boulder.receiveShadow = true;
+    group.add(boulder);
+
+    const green = flat(0x59b82a, 0.85), lime = flat(0x9ee856, 0.85), noseMat = flat(0x76e035, 0.6);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0d140a, roughness: 0.15, metalness: 0.1, flatShading: true });
+    const glintMat = new THREE.MeshBasicMaterial({ color: 0xeaffd6 });
+    const earInnerMat = flat(0xc99a98, 0.9);
+    const tipMat = new THREE.MeshBasicMaterial({ color: 0xb6ff66 });
+
+    const catGroup = new THREE.Group();
+    catGroup.position.set(0.28, 0.28, 0.05);
+    group.add(catGroup);
+
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), green);
+    body.scale.set(0.95, 1.15, 0.85);
+    catGroup.add(body);
+    const belly = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), lime);
+    belly.scale.set(0.8, 0.95, 0.55);
+    belly.position.set(0, -0.02, 0.11);
+    catGroup.add(belly);
+
+    const headGrp = new THREE.Group();
+    headGrp.position.set(0, 0.34, 0.04);
+    catGroup.add(headGrp);
+
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), green);
+    head.scale.set(1.06, 0.94, 0.96);
+    headGrp.add(head);
+
+    const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), lime);
+    muzzle.scale.set(1.2, 0.75, 0.7);
+    muzzle.position.set(0, -0.06, 0.19);
+    headGrp.add(muzzle);
+
+    const nose = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), noseMat);
+    nose.position.set(0, -0.03, 0.255);
+    headGrp.add(nose);
+
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 4), green);
+      ear.position.set(sx * 0.16, 0.2, 0);
+      ear.rotation.set(0.1, sx * 0.2, -sx * 0.35);
+      headGrp.add(ear);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 4), earInnerMat);
+      inner.position.set(sx * 0.155, 0.185, 0.03);
+      inner.rotation.copy(ear.rotation);
+      headGrp.add(inner);
+
+      const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.058, 1), eyeMat);
+      eye.scale.set(1.15, 0.88, 0.75);
+      eye.position.set(sx * 0.105, 0.02, 0.2);
+      eye.rotation.z = sx * 0.18;
+      headGrp.add(eye);
+
+      const glint = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014, 0), glintMat);
+      glint.position.set(sx * 0.095, 0.04, 0.245);
+      headGrp.add(glint);
+    }
+
+    const makeAnt = sx => {
+      const piv = new THREE.Group();
+      piv.position.set(sx * 0.075, 0.21, 0.02);
+      piv.rotation.z = -sx * 0.24;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.24, 5), green);
+      stem.position.y = 0.12;
+      const tip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.04, 0), tipMat);
+      tip.position.y = 0.25;
+      piv.add(stem, tip);
+      headGrp.add(piv);
+      return piv;
+    };
+    const antL = makeAnt(-1), antR = makeAnt(1);
+
+    const tailGrp = new THREE.Group();
+    tailGrp.position.set(0.14, -0.14, -0.12);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.28, 5), green);
+    tail.rotation.set(-0.3, 0, -1.15);
+    tail.position.set(0.12, 0.06, -0.04);
+    tailGrp.add(tail);
+    catGroup.add(tailGrp);
+
+    return { group, catGroup, headGrp, antL, antR, tailGrp, x, z, baseY: 0.28 };
   }
   // Ground height by bilinear lookup in the mesh grid: row-major from the north-west corner,
   // same layout as tools/terrain/lib/terrain-mesh.mjs (cheaper than a raycast on 129k triangles).
@@ -3310,6 +3433,23 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     world.sky.position.copy(world.camera.position);
     world.sun.target.position.copy(s.pos); world.sun.position.copy(s.pos).addScaledVector(world.sunDir, 90);
     placeTags(now); updateCompass();
+    const cat = world.terrain?.userData?.alienCat;
+    if (cat && !reduce) {
+      const dist = Math.hypot(s.pos.x - cat.x, s.pos.z - cat.z);
+      const speed = dist < 4.5 ? 0.01 : 0.004;
+      const wig = Math.sin(now * speed) * (dist < 4.5 ? 0.22 : 0.1);
+      cat.antL.rotation.z = 0.24 + wig;
+      cat.antR.rotation.z = -0.24 - wig;
+      cat.tailGrp.rotation.y = Math.sin(now * 0.0045) * 0.25;
+      if (dist < 14) {
+        const targetYaw = Math.atan2(s.pos.x - cat.x, s.pos.z - cat.z) - cat.group.rotation.y;
+        const wrapped = Math.atan2(Math.sin(targetYaw), Math.cos(targetYaw));
+        cat.headGrp.rotation.y = clamp(wrapped, -0.65, 0.65);
+      } else {
+        cat.headGrp.rotation.y *= 0.92;
+      }
+      cat.catGroup.position.y = cat.baseY + (dist < 4.5 ? Math.abs(Math.sin(now * 0.008)) * 0.14 : 0);
+    }
     if ((hudClock += dt) > .12) { hudClock = 0; updateHud(); }
     world.renderer.render(world.scene, world.camera);
   }

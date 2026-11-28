@@ -574,7 +574,7 @@
           nancyAria: 'Dra. Nancy Grace Roman instrutora 3D — clique para gesticular',
           narratorName: 'Dra. Nancy Roman',
           promptTitle: 'PRIMEIRO ACESSO · RECOMENDADO',
-          promptBody: 'Primeira vez montando um foguete? A Dra. Nancy Grace Roman pode guiar você em 7 passos rápidos. Você pode reabrir este guia quando quiser.',
+          promptBody: 'Este foguete inicial ainda não está pronto para voar. A Dra. Nancy Grace Roman mostra o que está falhando e como corrigir em 7 passos rápidos.',
           promptStart: 'Iniciar guia →',
           promptDismiss: 'Agora não',
           stepsAria: 'Lições do guia do foguete',
@@ -593,6 +593,10 @@
               action: 'Selecionar Est. 1 →',
               checkReady: 'Projeto pronto',
               checkPending: 'Clique em um módulo no foguete',
+              reasons: {
+                hasIssues: '{{issues}} problema(s) encontrado(s) — clique em Próximo para corrigir passo a passo',
+                ready: 'Todos os sistemas do foguete estão prontos para o voo',
+              },
             },
             booster: {
               title: 'Estágio 1 · Decolagem',
@@ -601,6 +605,13 @@
               action: 'Motores Est. 1 →',
               checkReady: 'Decolagem segura ({{twr}})',
               checkPending: 'Precisa de mais força (atual {{twr}})',
+              reasons: {
+                noEngine: 'Problema: Estágio 1 sem motor — escolha um motor no catálogo à direita',
+                noTank: 'Problema: Estágio 1 sem tanque — abra a aba Tanques e escolha um',
+                mismatch: 'Problema: Motor e tanque usam combustíveis diferentes — escolha um par compatível (ex.: LOX/RP-1)',
+                lowTwr: 'Problema: Empuxo baixo demais (TWR {{twr}}) — escolha um motor mais forte ou tanque menor',
+                ready: 'Força de decolagem segura (TWR {{twr}})',
+              },
             },
             staging: {
               title: 'Estágio Superior',
@@ -609,6 +620,11 @@
               action: 'Abrir Est. Superior →',
               checkReady: 'Alcança a órbita ({{dv}})',
               checkPending: 'Ainda não alcança a órbita ({{dv}})',
+              reasons: {
+                fixStage1: 'Problema: Corrija o motor e o tanque do Estágio 1 antes de ajustar a órbita',
+                lowDv: 'Problema: Alcance insuficiente para órbita ({{dv}} / {{leo}}) — clique no "+" para adicionar um estágio propulsor',
+                ready: 'Alcança a órbita da Terra ({{dv}} / {{leo}})',
+              },
             },
             mars: {
               title: 'Viagem a Marte',
@@ -617,6 +633,11 @@
               action: 'Tanques →',
               checkReady: 'Pronto para chegar a Marte!',
               checkPending: 'Marte ainda fora de alcance',
+              reasons: {
+                fixOrbit: 'Problema: Alcance a órbita da Terra primeiro para depois abastecer até Marte',
+                lowMars: 'Problema: Combustível insuficiente para Marte ({{marsDv}} / {{transfer}}) — escolha um tanque superior maior',
+                ready: 'Combustível suficiente para chegar a Marte ({{marsDv}})',
+              },
             },
             bays: {
               title: 'Energia',
@@ -625,6 +646,10 @@
               action: 'Compartimento → Energia →',
               checkReady: 'Energia no azul ({{gen}} / {{draw}} W)',
               checkPending: 'Falta energia ({{gen}} / {{draw}} W)',
+              reasons: {
+                deficit: 'Problema: Déficit de energia ({{gen}} / {{draw}} W) — instale painéis solares ou MMRTG no Compartimento',
+                ready: 'Energia positiva ({{gen}} / {{draw}} W)',
+              },
             },
             cabin: {
               title: 'Cabine da Tripulação',
@@ -633,6 +658,10 @@
               action: 'Abrir Cabine →',
               checkReady: '{{used}} de {{total}} instalados',
               checkPending: 'Instale ao menos 1 módulo',
+              reasons: {
+                empty: 'Problema: Cabine vazia (0 / {{total}}) — instale ao menos 1 módulo de proteção ou ciência',
+                ready: '{{used}} de {{total}} módulos instalados na cabine',
+              },
             },
             launch: {
               title: 'Pronto para Lançar',
@@ -641,6 +670,11 @@
               action: 'Revisar Lançamento →',
               checkReady: 'Tudo pronto para lançar!',
               checkPending: '{{issues}} alerta(s) para revisar',
+              reasons: {
+                overBudget: 'Problema: Acima do orçamento ({{cost}} / {{budget}}) — troque por peças mais baratas',
+                issues: 'Problema: Ainda há {{issues}} falha(s) — clique nos passos amarelos acima para corrigir',
+                ready: 'Todos os sistemas nominais ({{cost}} / {{budget}}) — pronto para lançar!',
+              },
             },
           },
         },
