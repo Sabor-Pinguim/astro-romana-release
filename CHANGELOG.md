@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.6] - 2026-11-28
+
+### Fixed
+- **Release notes extraction (`.github/workflows/release.yml`):** Replaced the multiline regex with direct section slicing (and CRLF normalization) so GitHub Releases include the full `CHANGELOG.md` notes for each version instead of falling back to `"Release vX.Y.Z"`.
+
 ## [1.12.5] - 2026-11-28
 
 ### Added
