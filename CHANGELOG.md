@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.5] - 2026-11-28
+
+### Added
+- **Automated GitHub Releases (`.github/workflows/release.yml`):** Automatically creates a Git tag (`vX.Y.Z`) and GitHub Release with the corresponding `CHANGELOG.md` notes on every version bump pushed to `main` (and supports manual `workflow_dispatch`).
+
 ## [1.12.4] - 2026-11-28
 
 ### Fixed
