@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.2] - 2026-11-28
+
+### Fixed
+- **Smoke test (`Earth ascent` timeout, red on `main` too):** the booster check started the flight with `previewOrbital('manual')`, which opens the step-2 docking emergency and waits for the player, so the Earth ascent never began. It now uses a preview with no emergency (`'ascent'`), which flies the ascent, refuelling and Mars arrival cutscenes it checks (`tools/web/mobile-audit.mjs`).
+
 ## [1.12.1] - 2026-11-28
 
 ### Fixed
