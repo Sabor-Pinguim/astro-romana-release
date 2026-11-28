@@ -574,7 +574,7 @@
           nancyAria: 'Instructora 3D Dra. Nancy Grace Roman — haz clic para que haga un gesto',
           narratorName: 'Dra. Nancy Roman',
           promptTitle: 'PRIMER ACCESO · RECOMENDADO',
-          promptBody: '¿Primera vez ensamblando un cohete? La Dra. Nancy Grace Roman puede guiarte por lo esencial en 7 pasos rápidos. Puedes volver a abrir esta guía cuando quieras.',
+          promptBody: 'Este cohete inicial aún no está listo para volar. La Dra. Nancy Grace Roman te muestra qué falla y cómo corregirlo en 7 pasos rápidos.',
           promptStart: 'Iniciar guía →',
           promptDismiss: 'Ahora no',
           stepsAria: 'Lecciones del asistente de cohete',
@@ -593,6 +593,10 @@
               action: 'Seleccionar Etapa 1 →',
               checkReady: 'Plano listo',
               checkPending: 'Haz clic en un módulo del cohete',
+              reasons: {
+                hasIssues: '{{issues}} problema(s) detectado(s) — pulsa Siguiente para corregirlos paso a paso',
+                ready: 'Todos los sistemas del cohete están listos para volar',
+              },
             },
             booster: {
               title: 'Etapa 1 · Despegue',
@@ -601,6 +605,13 @@
               action: 'Motores Etapa 1 →',
               checkReady: 'Potencia de despegue correcta ({{twr}})',
               checkPending: 'Falta potencia de despegue (ahora {{twr}})',
+              reasons: {
+                noEngine: 'Problema: Etapa 1 sin motor — elige un motor en el catálogo derecho',
+                noTank: 'Problema: Etapa 1 sin tanque — abre la pestaña Tanques y elige uno',
+                mismatch: 'Problema: El motor y el tanque usan combustibles distintos — elige un par compatible (ej. LOX/RP-1)',
+                lowTwr: 'Problema: Empuje insuficiente (TWR {{twr}}) — elige un motor más potente o un tanque más ligero',
+                ready: 'Potencia de despegue segura (TWR {{twr}})',
+              },
             },
             staging: {
               title: 'Etapa superior',
@@ -609,6 +620,11 @@
               action: 'Abrir etapa superior →',
               checkReady: 'Alcanza órbita terrestre ({{dv}})',
               checkPending: 'Aún no alcanza órbita ({{dv}})',
+              reasons: {
+                fixStage1: 'Problema: Corrige primero el motor y el tanque de la Etapa 1 antes de ajustar la órbita',
+                lowDv: 'Problema: Alcance insuficiente para órbita ({{dv}} / {{leo}}) — pulsa "+" para añadir una etapa propulsora',
+                ready: 'Alcanza órbita terrestre ({{dv}} / {{leo}})',
+              },
             },
             mars: {
               title: 'Viaje a Marte',
@@ -617,6 +633,11 @@
               action: 'Tanques propulsores →',
               checkReady: '¡Listo para llegar a Marte!',
               checkPending: 'Marte sigue fuera de alcance',
+              reasons: {
+                fixOrbit: 'Problema: Alcanza primero la órbita terrestre antes de cargar combustible para Marte',
+                lowMars: 'Problema: Combustible insuficiente para Marte ({{marsDv}} / {{transfer}}) — elige un tanque superior mayor',
+                ready: 'Combustible suficiente para llegar a Marte ({{marsDv}})',
+              },
             },
             bays: {
               title: 'Energía',
@@ -625,6 +646,10 @@
               action: 'Bahía → Energía →',
               checkReady: 'Superávit energético ({{gen}} / {{draw}} W)',
               checkPending: 'Déficit energético ({{gen}} / {{draw}} W)',
+              reasons: {
+                deficit: 'Problema: Déficit energético ({{gen}} / {{draw}} W) — instala paneles solares o un MMRTG en la Bahía',
+                ready: 'Superávit energético ({{gen}} / {{draw}} W)',
+              },
             },
             cabin: {
               title: 'Cabina de tripulación',
@@ -633,6 +658,10 @@
               action: 'Abrir Cabina →',
               checkReady: '{{used}} de {{total}} instalados',
               checkPending: 'Instala al menos 1 módulo de cabina',
+              reasons: {
+                empty: 'Problema: Cabina vacía (0 / {{total}}) — instala al menos 1 módulo de protección o ciencia',
+                ready: '{{used}} de {{total}} módulos instalados en la cabina',
+              },
             },
             launch: {
               title: 'Listo para lanzar',
@@ -641,6 +670,11 @@
               action: 'Revisión de lanzamiento →',
               checkReady: '¡Todo listo para el lanzamiento!',
               checkPending: '{{issues}} aviso(s) por revisar',
+              reasons: {
+                overBudget: 'Problema: Presupuesto excedido ({{cost}} / {{budget}}) — cambia a piezas más económicas',
+                issues: 'Problema: Aún quedan {{issues}} fallo(s) — pulsa los pasos amarillos arriba para corregirlos',
+                ready: 'Todos los sistemas nominales ({{cost}} / {{budget}}) — ¡listo para despegar!',
+              },
             },
           },
         },

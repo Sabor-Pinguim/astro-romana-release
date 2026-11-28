@@ -1287,7 +1287,16 @@
       id: 'welcome',
       targets: () => [$('#planner .blueprint')].filter(Boolean),
       clip: 'wave',
-      check: () => ({ done: true, vars: {} }),
+      check: m => {
+        if (!m) return { done: true, reason: 'ready', vars: { issues: 0 } };
+        let issues = 0;
+        if (!m.ready || m.twr < TWR_MIN()) issues++;
+        if (!m.orbit) issues++;
+        if (!m.marsOk) issues++;
+        if (m.cost > m.budget) issues++;
+        if (m.gen < m.draw) issues++;
+        return { done: true, reason: issues > 0 ? 'hasIssues' : 'ready', vars: { issues } };
+      },
       focus: () => window.dispatchEvent(new CustomEvent('astro:focus-module', { detail: null })),
     },
     {
