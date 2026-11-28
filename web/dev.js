@@ -11,6 +11,16 @@
   const devBtn = $('dev-button');
   if (!dlg || !expDlg) return;
 
+  // Dev Mode never shows on main. Only the dev preview (GitHub Pages under /dev/) and a local copy (file://, localhost)
+  // have it; every other place serves main (Pages at its root, the VM on whatever domain it has) and gets no button,
+  // no dialogs, no secret code and no ?dev=1.
+  const LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  const DEV_PREVIEW = /\.github\.io$/i.test(location.hostname) && /\/dev(\/|$)/.test(location.pathname);
+  if (!LOCAL && !DEV_PREVIEW) {
+    for (const el of [devBtn, dlg, expDlg, evaDlg]) el?.remove();
+    return;
+  }
+
   const UNLOCK_KEY = 'astro-romana-dev-unlocked';
   const SECRET_CODE = '13136767';
   const EXP = window.ASTRO_EXPERIMENTS;
