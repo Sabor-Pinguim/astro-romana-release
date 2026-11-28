@@ -27,11 +27,17 @@ jobs:
             const fs = require("fs");
             const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
             const tag = `v${version}`;
-            const md = fs.readFileSync("CHANGELOG.md", "utf8");
-            const escaped = version.replace(/\./g, "\\.");
-            const re = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)`, "m");
-            const match = md.match(re);
-            const notes = (match ? match[1].trim() : "") || `Release ${tag}`;
+            const md = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
+            const start = md.indexOf(`## [${version}]`);
+            let notes = "";
+            if (start !== -1) {
+              const bodyStart = md.indexOf("\n", start);
+              if (bodyStart !== -1) {
+                const next = md.indexOf("\n## [", bodyStart);
+                notes = md.slice(bodyStart + 1, next === -1 ? undefined : next).trim();
+              }
+            }
+            if (!notes) notes = `Release ${tag}`;
             fs.writeFileSync("release-notes.md", notes + "\n");
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\n`);
           '
