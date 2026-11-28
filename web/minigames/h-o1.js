@@ -208,6 +208,9 @@
       mDv.set(dv / max(0.01, goal), dv >= goal ? '' : 'info');
       mHeat.set(heat / 100, heat > HEAT_STAR ? 'danger' : heat > 40 ? 'warn' : '');
       mHeat.label(t('heatLabel', { pct: Math.round(heat) }));
+      const heatPen = overheats > 0 ? overheats : peakHeat > HEAT_STAR ? 1 : 0;
+      const heatFills = heatPen >= 2 ? [1, 0, 0] : heatPen === 1 ? [1, 1, 0] : [1, 1, clamp((HEAT_STAR - peakHeat) / HEAT_STAR, 0.05, 1)];
+      host.starGauge(heatFills, host.tc('gauge.heat'));
       mInt.set(integrity / 100, integrity <= 50 ? 'danger' : '');
       mInt.label(t('integrityLabel', { pct: Math.round(integrity) }));
       if (status) host.status(status);

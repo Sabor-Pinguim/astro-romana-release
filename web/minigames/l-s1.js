@@ -102,6 +102,7 @@
       mBat?.set(battery / 100, battery < 25 ? 'danger' : 'warn');
       mCell.label(t('cellLabel', { pct: Math.round(health) }));
       mBat?.label(t('batteryLabel', { pct: Math.round(battery) }));
+      host.starGauge(Math.max(1, 3 - cutouts), host.tc('gauge.cutouts'));
       if (status) host.status(status);
     }
 

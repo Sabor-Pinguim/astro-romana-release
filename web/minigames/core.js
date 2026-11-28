@@ -243,6 +243,8 @@
       const wrap = el('div', 'mg');
       wrap.dataset.exp = id; wrap.dataset.level = level;
       const head = el('div', 'mg-head');
+      const starGaugeEl = el('div', 'mg-star-gauge');
+      starGaugeEl.hidden = true;
       const body = el('div', 'mg-body');
       const status = el('p', 'mg-status');
       status.setAttribute('aria-live', 'polite');
@@ -252,14 +254,17 @@
       const foot = el('div', 'mg-foot');
       const failBox = el('div', 'mg-fail');
       failBox.hidden = true;
-      wrap.append(head, body, ...(!infoHints ? [status] : []), foot, failBox);
+      wrap.append(head, starGaugeEl, body, ...(!infoHints ? [status] : []), foot, failBox);
       container.append(wrap);
 
       const loops = new Set(), timers = new Set(), keyHandlers = [], cleanups = [];
       const reduced = !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const maxStars = Math.max(3, opts.maxStars || 3);
+      const gaugeUid = `${id}-${attempt}-${Math.random().toString(36).slice(2, 7)}`;
+      let prevGaugeActive = null, lastGaugeKey = '';
 
       host = {
-        id, level, P, seed: opts.seed, attempt, cap, mods: made.mods, layout: made.layout,
+        id, level, P, seed: opts.seed, attempt, cap, maxStars, mods: made.mods, layout: made.layout,
         // Runtime randomness (gusts, arrivals...): seeded too, so a restart replays the same events.
         R: makeRandom(rngFor(opts.seed, `${id}:run`)),
         root: wrap, body, ui, lib, reduced, active: true,
@@ -267,6 +272,38 @@
         t: (key, vars) => t(`experiments.${id}.${key}`, vars),
         tc: (key, vars) => t(`experiments.common.${key}`, vars),
         status(text) { status.textContent = text || ''; },
+        // Live star gauge: stars themselves drain right-to-left (vertical cut) as a secondary criterion is spent.
+        // fills: array of [0..1] per star, or an integer count of active stars. Supports 3 or 4 stars (opts.total).
+        starGauge(fills, caption = '', gOpts = {}) {
+          const total = Math.max(3, gOpts.total || maxStars);
+          const effCap = Math.min(total, cap + Math.max(0, total - 3));
+          const raw = Array.isArray(fills)
+            ? Array.from({ length: total }, (_, i) => clamp(fills[i] ?? (i < fills.length ? 0 : 0), 0, 1))
+            : Array.from({ length: total }, (_, i) => (i < Math.round(fills) ? 1 : 0));
+          const norm = raw.map((f, i) => (i < effCap ? f : 0));
+          const active = norm.filter(f => f > 0).length;
+          const key = `${norm.map(f => Math.round(f * 100)).join(',')}|${caption}|${total}`;
+          if (key === lastGaugeKey) return;
+          lastGaugeKey = key;
+          const dropped = prevGaugeActive !== null && active < prevGaugeActive;
+          prevGaugeActive = active;
+          const pts = '17,2 21.5,11.5 32,13 24.5,20.2 26.2,30.5 17,25.6 7.8,30.5 9.5,20.2 2,13 12.5,11.5';
+          const row = norm.map((f, i) => {
+            const w = (34 * f).toFixed(2);
+            const bonus = i >= 3;
+            const fillCol = bonus ? 'var(--info, #7ce8ff)' : 'var(--solar-amber)';
+            const strokeCol = f > 0 ? fillCol : 'var(--f4, #5b4a70)';
+            const lostCls = dropped && i === active ? ' is-lost' : '';
+            const cid = `mg-sg-${gaugeUid}-${i}`;
+            return `<span class="mg-star-slot${lostCls}" aria-hidden="true"><svg viewBox="0 0 34 34" width="30" height="30"><defs><clipPath id="${cid}"><rect x="0" y="0" width="${w}" height="34"/></clipPath></defs><polygon points="${pts}" fill="var(--f2, #261838)" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="miter"/><polygon points="${pts}" fill="${fillCol}" clip-path="url(#${cid})"/></svg></span>`;
+          }).join('');
+          const capCls = active <= 1 ? ' is-danger' : active < total ? ' is-warn' : '';
+          const text = caption ? `${caption} · ${active}/${total}` : `${active}/${total}`;
+          starGaugeEl.setAttribute('role', 'img');
+          starGaugeEl.setAttribute('aria-label', text);
+          starGaugeEl.innerHTML = `<div class="mg-star-gauge-row">${row}</div><span class="mg-star-gauge-caption${capCls}">${text}</span>`;
+          starGaugeEl.hidden = false;
+        },
         loop(fn) {
           let raf = 0, last = 0, elapsed = 0, alive = true;
           const step = now => {
@@ -311,15 +348,19 @@
             Object.assign(el('div', 'mg-fail-actions'), {}),
           );
           const actions = failBox.lastChild;
-          actions.append(
-            Object.assign(ui.button('', 'primary', restart), { innerHTML: host.tc('restart', { stars: starsHtml(starCap(attempt + 1)) }) }),
-            ui.button(host.tc('giveUp'), 'quiet', () => {
-              end();
-              opts.onFinish?.({ id, level, seed: opts.seed, attempt, stars: 0, rawStars: 0, summary: reason || '', metrics: {}, gaveUp: true });
-            }),
-          );
+          const retryBtn = Object.assign(ui.button('', 'primary', restart), { innerHTML: host.tc('restart', { stars: starsHtml(starCap(attempt + 1)) }) });
+          const giveUpBtn = ui.button(host.tc('giveUp'), 'quiet', () => {
+            end();
+            opts.onFinish?.({ id, level, seed: opts.seed, attempt, stars: 0, rawStars: 0, summary: reason || '', metrics: {}, gaveUp: true });
+          });
+          retryBtn.disabled = giveUpBtn.disabled = true;
+          actions.append(retryBtn, giveUpBtn);
           failBox.hidden = false;
           foot.hidden = true;
+          // game-balance: lock fail actions briefly so rapid clicks at the end of a run do not trigger them by accident.
+          const FAIL_LOCK_MS = 1500;
+          const unlock = setTimeout(() => { timers.delete(unlock); retryBtn.disabled = giveUpBtn.disabled = false; }, FAIL_LOCK_MS);
+          timers.add(unlock);
         },
       };
 

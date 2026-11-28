@@ -18,7 +18,21 @@
 .mg-fail-reason{margin:0 auto;max-width:44ch;font-size:.84rem;line-height:1.45;color:var(--starlight-cream)}
 .mg-fail-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%;margin-top:4px}
 .mg-fail-actions .button{flex:0 1 auto}
-.mg.is-failed > .mg-body,.mg.is-failed > .mg-status,.mg.is-failed > .mg-foot{display:none}
+.mg.is-failed > .mg-star-gauge,.mg.is-failed > .mg-body,.mg.is-failed > .mg-status,.mg.is-failed > .mg-foot{display:none}
+.mg-star-gauge{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 10px;background:var(--f0);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.mg-star-gauge-row{display:flex;align-items:center;justify-content:center;gap:8px}
+.mg-star-slot{display:inline-flex;width:30px;height:30px;line-height:0}
+.mg-star-slot svg{display:block;width:100%;height:100%}
+.mg-star-slot.is-lost{animation:mgStarLost 380ms ease-out}
+@keyframes mgStarLost{0%{transform:scale(1)}35%{transform:scale(1.18)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.mg-star-slot.is-lost{animation:none}}
+.mg-star-gauge-caption{font:700 .62rem/1.1 var(--heading);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-variant-numeric:tabular-nums}
+.mg-star-gauge-caption.is-warn{color:var(--solar-amber)}
+.mg-star-gauge-caption.is-danger{color:var(--coral-hover)}
+@media (max-height:500px) and (orientation:landscape){
+  .mg-star-gauge{flex-direction:row;justify-content:center;gap:10px;padding:3px 8px}
+  .mg-star-slot{width:22px;height:22px}
+}
 .minigame-topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex:none}
 .minigame-heading{display:grid;gap:2px;min-width:0}
 .minigame-info{display:flex;flex-direction:column;align-items:flex-start;gap:6px}

@@ -213,6 +213,7 @@
       gLabel.textContent = t('growthLabel', { pct: Math.round(clamp(sc / P.stars[2], 0, 1) * 100) });
       mHealth.set(s.health / 100, s.health < HEALTH_STAR ? 'danger' : s.health < 80 ? 'warn' : '');
       mHealth.label(t('healthLabel', { pct: Math.round(s.health) }));
+      host.starGauge([1, 1, s.health < HEALTH_STAR ? 0 : clamp((s.health - HEALTH_STAR) / (100 - HEALTH_STAR), 0.05, 1)], host.tc('gauge.health'));
       ledDown.disabled = !host.active || s.led <= 0; ledUp.disabled = !host.active || s.led >= LED_STEPS;
       if (status) host.status(status);
       view = { light, wIn, lIn, sol, day };
