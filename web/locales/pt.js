@@ -233,7 +233,7 @@
         kindSite: 'Local de pouso',
         statusLabel: 'Status',
         detailsBtn: 'Detalhes',
-        takeSeatBtn: 'Assumir vaga',
+        takeSeatBtn: 'Escolher',
         hostPlayer: 'ANFITRIÃO (JOGADOR)',
         aiNpc: 'BOT',
         seatHost: 'ANFITRIÃO',

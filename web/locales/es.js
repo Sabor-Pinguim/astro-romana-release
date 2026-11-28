@@ -233,7 +233,7 @@
         kindSite: 'Sitio de aterrizaje',
         statusLabel: 'Estado',
         detailsBtn: 'Detalles',
-        takeSeatBtn: 'Ocupar puesto',
+        takeSeatBtn: 'Elegir',
         hostPlayer: 'ANFITRIÓN (JUGADOR)',
         aiNpc: 'BOT',
         seatHost: 'ANFITRIÓN',
