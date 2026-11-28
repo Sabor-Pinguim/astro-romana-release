@@ -233,7 +233,7 @@
         kindSite: 'Landing site',
         statusLabel: 'Status',
         detailsBtn: 'Details',
-        takeSeatBtn: 'Take seat',
+        takeSeatBtn: 'Choose',
         hostPlayer: 'HOST (PLAYER)',
         aiNpc: 'BOT',
         seatHost: 'HOST',

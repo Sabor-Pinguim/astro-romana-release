@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.4] - 2026-11-28
+
+### Fixed
+- **Lobby mobile layout & crew seat button (`web/styles.css`, `web/locales/{en,pt,es}.js`):** Balanced astronaut figure heights across Singleplayer and Multiplayer cards in desktop and mobile landscape, filled vertical space on the mobile landscape crew selection screen, and restyled/repositioned the seat selection button ("Choose" / "Escolher" / "Elegir") to the bottom-left under the specialties in the game's amber button style.
+
 ## [1.12.3] - 2026-11-28
 
 ### Changed
