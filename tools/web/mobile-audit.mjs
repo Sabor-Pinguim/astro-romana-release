@@ -214,6 +214,16 @@ async function runViewport(cdp, baseUrl, vp) {
     // The launch pad cutscene, jumped to its end (FLT-01 hung it forever).
     await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_LAUNCH_JUMP = 1e6; window.ASTRO.launchPad().then(() => { window.__smokePad = true; })` }, sessionId);
     await waitFor(`window.__smokePad === true`, 'the launch pad to finish', 15000);
+    await cdp.send('Runtime.evaluate', { expression: "window.ASTRO.setDifficulty('normal'); window.ASTRO_SIM.previewOrbital('manual')" }, sessionId);
+    await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'earthTransfer'", 'Earth ascent');
+    await click('#cutscene-skip');
+    await waitFor(`window.ASTRO_SIM.flight.cutscene?.kind === 'refuel' &&
+      window.ASTRO_SIM.flight.vehicle.boosterDetached &&
+      JSON.stringify(window.ASTRO_SIM.flight.vehicle.assembly) === JSON.stringify(window.ASTRO.state.rocket)`,
+      'orbital refuelling with the player assembly and the booster detached');
+    await click('#cutscene-skip');
+    await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'mars' && window.ASTRO_SIM.flight.vehicle.boosterDetached",
+      'Mars arrival with the booster still detached');
   }
 
   await cdp.send('Runtime.evaluate', { expression: `window.ASTRO?.jumpCockpit?.(0)` }, sessionId);

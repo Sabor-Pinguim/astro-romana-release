@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.11.7] - 2026-11-28
+
+### Fixed
+- **Local fonts:** Remove the Google Fonts request from `tools/minigame-lab/index.html` so the minigame lab uses local fonts like the game.
+- **Flight cutscenes & rocket continuity:** Pass the player's rocket assembly state across flight scenes, record first-stage separation, fix the opaque background covering the orbital refueling scene (`web/views.js`, `web/app.js`, `web/styles.css`, `docs/visual-identity.md`), and add an automated sequence check in `tools/web/mobile-audit.mjs`.
+
 ## [1.11.6] - 2026-11-28
 
 ### Changed
