@@ -214,7 +214,9 @@ async function runViewport(cdp, baseUrl, vp) {
     // The launch pad cutscene, jumped to its end (FLT-01 hung it forever).
     await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_LAUNCH_JUMP = 1e6; window.ASTRO.launchPad().then(() => { window.__smokePad = true; })` }, sessionId);
     await waitFor(`window.__smokePad === true`, 'the launch pad to finish', 15000);
-    await cdp.send('Runtime.evaluate', { expression: "window.ASTRO.setDifficulty('normal'); window.ASTRO_SIM.previewOrbital('manual')" }, sessionId);
+    // A preview with no emergency ('ascent' is none of manual/controls/spectator/arrival) flies the normal cutscenes:
+    // Earth ascent → refuelling → Mars arrival. 'manual' opened the step-2 docking emergency, which waits for the player.
+    await cdp.send('Runtime.evaluate', { expression: "window.ASTRO.setDifficulty('normal'); window.ASTRO_SIM.previewOrbital('ascent')" }, sessionId);
     await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'earthTransfer'", 'Earth ascent');
     await click('#cutscene-skip');
     await waitFor(`window.ASTRO_SIM.flight.cutscene?.kind === 'refuel' &&
