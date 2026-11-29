@@ -3098,7 +3098,8 @@
         flight.raf = requestAnimationFrame(flightTick);
         return;
       }
-      const dt = Math.min(0.05, (now - flight.lastTime) / 1000);
+      const rawDt = Math.max(0, (now - flight.lastTime) / 1000);
+      const dt = Math.min(0.05, rawDt);
       flight.lastTime = now;
       const keys = inputOf().keys; // mine and the remote pilot's, when we fly this step
       if (!net.isGuest) brownoutTick(dt);
@@ -3113,7 +3114,8 @@
 
       if (flight.cutscene) {
         const c = flight.cutscene;
-        c.t += dt;
+        // Cutscenes have no spring-damper physics; allow up to 0.5s/frame so low-FPS / SwiftShader renders keep real-time pacing.
+        c.t += Math.min(0.5, rawDt);
         const p = Math.min(1, c.t / c.duration);
         if (c.kind === 'earthTransfer' && c.t >= c.separationAt && flight.vehicle) {
           flight.vehicle.boosterDetached = true;
