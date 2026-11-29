@@ -43,8 +43,8 @@
   const layerAt = (L, mm) => L.layers.find(l => mm < l.bottom - 1e-9) || L.layers[L.layers.length - 1];
 
   // Fewest strokes that reach the goal: one good blow per stroke, arm pressing on loose soil.
-  function bestStrokes(L) {
-    let depth = 0, n = 0;
+  function bestStrokes(L, fromDepth = 0) {
+    let depth = fromDepth, n = 0;
     while (depth < L.goal - 1e-9 && n < 1000) { const l = layerAt(L, depth); depth += l.loose ? l.armAdv : l.adv; n++; }
     return n;
   }
@@ -216,7 +216,10 @@
       readout.set('bit', t('bitReadout', { pct: Math.round((1 - stress) * 100) }), stress >= 0.5 ? 'danger' : '');
       readout.set('spares', t('sparesReadout', { left: spares }), spares === 0 ? 'danger' : '');
       readout.set('strokes', t('strokesReadout', { left: Math.max(0, L.budget - used) }), L.budget - used <= 5 ? 'danger' : '');
-      host.starGauge(Math.max(1, 3 - broken), host.tc('gauge.bits'));
+      const remStrokes = ended ? 0 : bestStrokes(L, depth);
+      const projUsed = used + (tapped && !ended ? 1 : 0) + remStrokes;
+      const projEff = Math.min(1, best / Math.max(1, projUsed));
+      host.starGauge(MG.lib.starFills(projEff, P.stars, { penalty: broken, penaltyMargin: Math.max(0, 1 - stress) }));
       strike.textContent = t('strikeBtn');
       strike.disabled = !host.active || swap > 0;
       armBtn.hidden = !layer.loose;

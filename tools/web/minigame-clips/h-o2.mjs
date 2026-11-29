@@ -11,17 +11,17 @@ export default {
     const { layout: L } = await p.lab();
     const dir = Math.sign(L.angle), A = Math.abs(L.angle);
     const n = Math.ceil(A / L.tOpen / PULSE); // enough speed to arrive before the site does
-    const push = `#lab-stage .ho2-pad .button:nth-child(${dir > 0 ? 4 : 1})`;
-    const brake = `#lab-stage .ho2-pad .button:nth-child(${dir > 0 ? 1 : 4})`;
+    const push = `#lab-stage .ho2-pad .button:nth-child(${dir > 0 ? 1 : 5})`;
+    const brake = '#lab-stage .ho2-pad .ho2-brake';
     const probe = () => p.eval(() => { const m = document.querySelector('#lab-stage .mg'); return { ...m.mgProbe(), done: !!window.LAB.state.result }; });
 
     await p.wait(300);
     await p.move(push, { ms: 420 });
     for (let i = 0; i < n; i++) { await p.down(); await p.wait(70); await p.up(); await p.wait(60); }
     await p.move(brake, { ms: 600 });
-    // Stop on the target: the brake pulses go out just before the needle reaches it.
+    // Stop on the target: one tap on Brake zeroes the spin right as the needle enters the green band.
     await p.until((a, lead) => Math.abs(document.querySelector('#lab-stage .mg').mgProbe().theta) >= a - lead, { args: [A, 0.4], timeout: 30000, every: 10 });
-    for (let i = 0; i < n; i++) { await p.down(); await p.wait(60); await p.up(); await p.wait(40); }
+    await p.down(); await p.wait(80); await p.up();
     const b = await p.rect(brake);
     await p.move({ x: b.x + b.width / 2, y: b.y + b.height + 40 }, { ms: 500 }); // off the buttons while it holds
     while (!(await probe()).done) await p.wait(100);

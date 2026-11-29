@@ -122,6 +122,7 @@
 :is(#minigame-dialog,#dev-exp-dialog).is-complete .minigame-stars{margin:0}
 :is(#minigame-dialog,#dev-exp-dialog).is-complete .minigame-line{margin:0 auto}
 :is(#minigame-dialog,#dev-exp-dialog).is-complete .minigame-fact{margin:4px auto 0;width:100%}
+#dev-exp-dialog.is-complete .minigame-complete > .button{display:none}
 
 /* Completion card in #minigame-dialog (web/experiment-run.js) */
 .minigame-stars{display:block;margin-top:8px;font:700 1.6rem/1 var(--heading);letter-spacing:.16em;color:var(--solar-amber)}
@@ -206,6 +207,9 @@
 .mg-stars{display:inline-flex;gap:.04em;white-space:nowrap}
 .mg-stars b{font-weight:inherit;color:inherit}
 .mg-stars i{font-style:normal;opacity:.28}
+/* Chakra Petch's uppercase 0 looks identical to O; slash it where 0 appears in uppercase labels. */
+.slashed-zero{position:relative;display:inline-block}
+.slashed-zero::after{content:'';position:absolute;left:50%;top:50%;width:1.5px;height:.92em;background:currentColor;transform:translate(-50%,-50%) rotate(28deg);pointer-events:none}
 
 /* Guide popup ("How to solve", web/minigame-guide.js) and "?" triggers */
 .minigame-info-bar{display:flex;align-items:center;gap:6px}

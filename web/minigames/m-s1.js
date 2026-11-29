@@ -157,7 +157,10 @@
       readout.set('found', t('found', { found, need: P.need }), found >= P.need ? 'good' : '');
       readout.set('time', t('timeMin', { min: U().decimal(timeLeft, 1) }), timeLeft < L.minutes * 0.15 ? 'danger' : '');
       readout.set('energy', `${U().decimal(whLeft, 1)} Wh`, whLeft < L.wh * 0.15 ? 'danger' : '');
-      host.starGauge([1, 1, decoyTests >= 3 ? 0 : (3 - decoyTests) / 3], host.tc('gauge.decoys'));
+      const needLeft = Math.max(0, P.need - found);
+      const projLeft = Math.max(0, Math.min((timeLeft - needLeft * PIXL.min) / L.minutes, (whLeft - needLeft * PIXL.wh) / L.wh));
+      const decoyPen = decoyTests >= 3 ? 1 : 0;
+      host.starGauge(MG.lib.starFills(projLeft, P.stars, { penalty: decoyPen, penaltyMargin: decoyPen ? 1 : (3 - decoyTests) / 3 }));
       bSher.setAttribute('aria-pressed', String(tool === 'sherloc'));
       bPixl.setAttribute('aria-pressed', String(tool === 'pixl'));
       bSher.replaceChildren(ui.el('strong', '', t('sherlocTitle')), ui.el('span', '', t('sherlocSub', { min: U().decimal(sweepCost.min, 0), wh: U().decimal(SHERLOC.wh, 1) })));

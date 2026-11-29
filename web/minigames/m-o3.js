@@ -131,7 +131,7 @@
 
     const readout = ui.readout(['window', 'sun', 'claims']);
     const tall = (window.innerHeight || 800) >= 640 && (host.body.clientWidth || 600) < 480;
-    const cv = ui.canvas(tall ? 0.72 : 0.46, 'mo3-chart');
+    const cv = ui.canvas(tall ? 0.72 : 0.46, 'mo3-chart', { flex: true });
     cv.node.setAttribute('role', 'img');
     const cards = ui.el('div', 'mo3-gases');
     const cardEls = GASES.map(g => {

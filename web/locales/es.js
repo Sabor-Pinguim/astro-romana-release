@@ -11,7 +11,7 @@
           restart: 'Reiniciar · máx. {{stars}}',
           giveUp: 'Terminar con 0 estrellas',
           failTitle: 'Intento fallido',
-          gauge: { fuel: 'Combustible', heat: 'Calor', wear: 'Desgaste', cutouts: 'Cortes', bits: 'Brocas', decoys: 'Señuelos', health: 'Salud' },
+          gauge: { result: 'Resultado' },
           stars: '{{stars}}',
           botWorking: '{{name}} (BOT) está trabajando en ello…',
           botDone: '{{name}} (BOT) terminó {{title}}: {{stars}}',
@@ -73,7 +73,7 @@
         filterAll: 'Todos',
         places: { orbit: 'Órbita de Marte', surface: 'Superficie', descent: 'Descenso' },
         backToDev: '← Modo Dev',
-        replayBtn: 'Nueva semilla / Repetir',
+        replayBtn: 'Reiniciar',
         hideBtn: 'Ocultar Modo Dev',
         closeBtn: 'Cerrar',
         phase: {

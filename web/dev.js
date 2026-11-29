@@ -122,6 +122,8 @@
     const run = RUN.create({ seed: devState.seed, difficulty: devState.difficulty });
     run.experiments = [id];
     ensureCompletionCard();
+    const replayBtn = $('dev-exp-replay');
+    if (replayBtn) replayBtn.hidden = false;
     if (dlg.open) dlg.close();
     RUN.play({
       dialog: expDlg,
@@ -134,6 +136,12 @@
       run,
       id,
       crewName: member.name,
+      onFinish(result) {
+        const runCap = RUN.maxStarsOf(run);
+        const attemptCap = MG.starCap(result.attempt || 1);
+        const maxPossible = runCap >= 4 && attemptCap >= 3 ? 4 : Math.min(runCap, attemptCap);
+        if (replayBtn) replayBtn.hidden = result.stars >= maxPossible;
+      },
     });
   }
 

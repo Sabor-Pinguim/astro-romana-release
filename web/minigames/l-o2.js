@@ -230,7 +230,14 @@
       // Meters
       mWear.set(wear / 100, wear > WEAR_STAR ? 'danger' : wear > 55 ? 'warn' : 'info');
       mWear.label(t('wearLabel', { pct: Math.round(wear) }));
-      host.starGauge([1, 1, wear > WEAR_STAR ? 0 : clamp((WEAR_STAR - wear) / WEAR_STAR, 0.05, 1)], host.tc('gauge.wear'));
+      let remGb = 0;
+      for (const win of L.windows) {
+        if (time <= win.start) remGb += win.gb;
+        else if (time < win.start + win.dur) remGb += win.gb * ((win.start + win.dur - time) / win.dur);
+      }
+      const projScore = min(1, ((clean + remGb) / totalGb) / max(0.5, best.share));
+      const wearPen = wear > WEAR_STAR ? 1 : 0;
+      host.starGauge(MG.lib.starFills(projScore, P.stars, { penalty: wearPen, penaltyMargin: wearPen ? 1 : (WEAR_STAR - wear) / WEAR_STAR }));
       mData.set(clean / totalGb);
       mData.label(t('dataLabel', { got: gb(clean), total: gb(totalGb) }));
       if (status) host.status(status);
