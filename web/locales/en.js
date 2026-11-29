@@ -11,7 +11,7 @@
           restart: 'Restart · max {{stars}}',
           giveUp: 'End with 0 stars',
           failTitle: 'Attempt failed',
-          gauge: { fuel: 'Fuel', heat: 'Heat', wear: 'Wear', cutouts: 'Cutouts', bits: 'Drill bits', decoys: 'Decoys', health: 'Health' },
+          gauge: { result: 'Result' },
           stars: '{{stars}}',
           botWorking: '{{name}} (BOT) is working on it…',
           botDone: '{{name}} (BOT) finished {{title}}: {{stars}}',
@@ -73,7 +73,7 @@
         filterAll: 'All',
         places: { orbit: 'Mars orbit', surface: 'Surface', descent: 'Descent' },
         backToDev: '← Dev Mode',
-        replayBtn: 'New seed / Replay',
+        replayBtn: 'Restart',
         hideBtn: 'Hide Dev Mode',
         closeBtn: 'Close',
         phase: {

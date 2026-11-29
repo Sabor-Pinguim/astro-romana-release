@@ -86,7 +86,29 @@
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const lerp = (a, b, k) => a + (b - a) * k;
 
-  const lib = Object.freeze({ makeRandom, drift, knapsack, starsFrom, clamp, lerp });
+  // Live star-gauge fills [0..1, 0..1, 0..1] that track the player's actual star outcome: starsFrom(score, thresholds)
+  // minus any secondary penalty (or 0 when failing on canFail && base === 0). Active star count (fills > 0) always
+  // matches the final star formula, while the top active star drains smoothly with the tighter of the score margin and
+  // penalty margin. Use this in every minigame that shows host.starGauge so the gauge never disagrees with finish().
+  function starFills(score, thresholds, opts = {}) {
+    const [t1, t2, t3] = thresholds;
+    const canFail = opts.canFail ?? t1 > 0;
+    const top = opts.top ?? 1;
+    const base = starsFrom(score, thresholds);
+    if (canFail && base === 0) return [0, 0, 0];
+    const penalty = Math.max(0, Math.floor(opts.penalty || 0));
+    const eff = clamp(Math.max(1, base - penalty), 1, 3);
+    const lo = base === 3 ? t3 : base === 2 ? t2 : t1;
+    const hi = base === 3 ? top : base === 2 ? t3 : t2;
+    const scoreMargin = eff === 1
+      ? (!canFail || base > 1 ? 1 : hi > lo ? clamp((score - lo) / (hi - lo), 0.05, 1) : 1)
+      : hi > lo ? clamp((score - lo) / (hi - lo), 0.05, 1) : 1;
+    const penMargin = eff > 1 && opts.penaltyMargin != null ? clamp(opts.penaltyMargin, 0.05, 1) : 1;
+    const topFill = eff === 1 && !canFail ? 1 : Math.min(scoreMargin, penMargin);
+    return [0, 1, 2].map(i => (i < eff - 1 ? 1 : i === eff - 1 ? topFill : 0));
+  }
+
+  const lib = Object.freeze({ makeRandom, drift, knapsack, starsFrom, starFills, clamp, lerp });
 
   // ---------------------------------------------------------------------------
   // Registration, levels, layouts and bots (pure)
@@ -190,21 +212,30 @@
     // A canvas that follows its box size and the device pixel ratio. aspect = height / width, either a number or
     // a function (width, viewport { w, h }) → number, evaluated on every fit, so a phone turned mid-game gets
     // the right shape (e.g. taller on narrow portrait screens, flatter on short landscape ones).
-    canvas(aspect = 0.5, cls = '') {
+    // opts.flex: on full-screen mobile viewports where .mg-body is a flex column, let CSS flex size the canvas
+    // height to fill remaining space instead of capping it to 29–32% of vh.
+    canvas(aspect = 0.5, cls = '', opts = {}) {
       const node = el('canvas', `mg-canvas ${cls}`.trim());
       const ctx = node.getContext('2d');
       const state = { w: 0, h: 0, dpr: 1 };
       const fit = () => {
+        const vw = root.innerWidth || 300, vh = root.innerHeight || 300;
+        const compact = vw <= 640 || (vh <= 500 && vw > vh);
         const w = Math.max(1, node.clientWidth || node.parentElement?.clientWidth || 300);
-        const vw = root.innerWidth || w, vh = root.innerHeight || w;
-        const k = typeof aspect === 'function' ? aspect(w, { w: vw, h: vh }) : aspect;
-        let h = Math.max(1, Math.round(w * k));
-        if (vh <= 500 && vw > vh) h = Math.min(h, Math.max(88, Math.round(vh * 0.29)));
-        else if (vw <= 640 && vh > vw) h = Math.min(h, Math.max(120, Math.round(vh * 0.32)));
+        let h;
+        if (opts.flex && compact) {
+          if (node.style.height) node.style.height = '';
+          h = Math.max(1, Math.round(node.clientHeight || w * (typeof aspect === 'function' ? aspect(w, { w: vw, h: vh }) : aspect)));
+        } else {
+          const k = typeof aspect === 'function' ? aspect(w, { w: vw, h: vh }) : aspect;
+          h = Math.max(1, Math.round(w * k));
+          if (vh <= 500 && vw > vh) h = Math.min(h, Math.max(88, Math.round(vh * 0.29)));
+          else if (vw <= 640 && vh > vw) h = Math.min(h, Math.max(120, Math.round(vh * 0.32)));
+          node.style.height = `${h}px`;
+        }
         const dpr = Math.min(2, root.devicePixelRatio || 1);
         if (w === state.w && h === state.h && dpr === state.dpr) return;
         Object.assign(state, { w, h, dpr });
-        node.style.height = `${h}px`;
         node.width = Math.round(w * dpr); node.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       };
@@ -272,17 +303,19 @@
         t: (key, vars) => t(`experiments.${id}.${key}`, vars),
         tc: (key, vars) => t(`experiments.common.${key}`, vars),
         status(text) { status.textContent = text || ''; },
-        // Live star gauge: stars themselves drain right-to-left (vertical cut) as a secondary criterion is spent.
-        // fills: array of [0..1] per star, or an integer count of active stars. Supports 3 or 4 stars (opts.total).
+        // Live star gauge: MUST track the star result the player will get at the end of the minigame (primary score +
+        // secondary penalties + restart cap), never a secondary penalty alone. Prefer MG.lib.starFills(...).
+        // fills: array of [0..1] per star, or an integer count of active stars. Supports 3 or 4 stars (gOpts.total).
         starGauge(fills, caption = '', gOpts = {}) {
           const total = Math.max(3, gOpts.total || maxStars);
           const effCap = Math.min(total, cap + Math.max(0, total - 3));
+          const label = caption || host.tc('gauge.result');
           const raw = Array.isArray(fills)
             ? Array.from({ length: total }, (_, i) => clamp(fills[i] ?? (i < fills.length ? 0 : 0), 0, 1))
             : Array.from({ length: total }, (_, i) => (i < Math.round(fills) ? 1 : 0));
           const norm = raw.map((f, i) => (i < effCap ? f : 0));
           const active = norm.filter(f => f > 0).length;
-          const key = `${norm.map(f => Math.round(f * 100)).join(',')}|${caption}|${total}`;
+          const key = `${norm.map(f => Math.round(f * 100)).join(',')}|${label}|${total}`;
           if (key === lastGaugeKey) return;
           lastGaugeKey = key;
           const dropped = prevGaugeActive !== null && active < prevGaugeActive;
@@ -298,7 +331,7 @@
             return `<span class="mg-star-slot${lostCls}" aria-hidden="true"><svg viewBox="0 0 34 34" width="30" height="30"><defs><clipPath id="${cid}"><rect x="0" y="0" width="${w}" height="34"/></clipPath></defs><polygon points="${pts}" fill="var(--f2, #261838)" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="miter"/><polygon points="${pts}" fill="${fillCol}" clip-path="url(#${cid})"/></svg></span>`;
           }).join('');
           const capCls = active <= 1 ? ' is-danger' : active < total ? ' is-warn' : '';
-          const text = caption ? `${caption} · ${active}/${total}` : `${active}/${total}`;
+          const text = label ? `${label} · ${active}/${total}` : `${active}/${total}`;
           starGaugeEl.setAttribute('role', 'img');
           starGaugeEl.setAttribute('aria-label', text);
           starGaugeEl.innerHTML = `<div class="mg-star-gauge-row">${row}</div><span class="mg-star-gauge-caption${capCls}">${text}</span>`;
@@ -349,10 +382,10 @@
           );
           const actions = failBox.lastChild;
           const retryBtn = Object.assign(ui.button('', 'primary', restart), { innerHTML: host.tc('restart', { stars: starsHtml(starCap(attempt + 1)) }) });
-          const giveUpBtn = ui.button(host.tc('giveUp'), 'quiet', () => {
+          const giveUpBtn = Object.assign(ui.button('', 'quiet', () => {
             end();
             opts.onFinish?.({ id, level, seed: opts.seed, attempt, stars: 0, rawStars: 0, summary: reason || '', metrics: {}, gaveUp: true });
-          });
+          }), { innerHTML: host.tc('giveUp').replace(/\b0\b/g, '<span class="slashed-zero">0</span>') });
           retryBtn.disabled = giveUpBtn.disabled = true;
           actions.append(retryBtn, giveUpBtn);
           failBox.hidden = false;

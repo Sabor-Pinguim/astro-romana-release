@@ -152,7 +152,8 @@ ASTRO_MINIGAMES.register('H-S1', {
 - Todo minigame precisa:
   - funcionar com mouse, teclado e toque;
   - respeitar `prefers-reduced-motion`;
-  - caber em 390 px e em 915×412 (veja [mobile-responsiveness.md](mobile-responsiveness.md)).
+  - caber em 390 px e em 915×412 (veja [mobile-responsiveness.md](mobile-responsiveness.md));
+  - se usar `host.starGauge`, acompanhar o resultado final de estrelas que o jogador receberá (combinando pontuação principal projetada/atual, penalidades secundárias e teto de reinício — preferencialmente via `MG.lib.starFills`), batendo exatamente com `host.finish({ stars })` / `host.fail(...)` ao fim da rodada.
 
 ### 4.3 Mecânicas base
 

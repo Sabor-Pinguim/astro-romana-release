@@ -75,6 +75,7 @@ multiplayer/            servidor de salas (Node + ws), cliente RoomClient, pági
 - **3D e dados na página:** vêm de `index.models.js` e de `index.terrain.<sítio>.js` (terreno de cada local de pouso, carregado no pouso), gerados por `npm run web:models` (o `file://` bloqueia `fetch`); `npm run models` já o roda.
 - **Números de balanceamento** (massa, potência, custo, velocidades) ficam em dados ou constantes nomeadas, nunca soltos no código. Cada valor diz se é real (com a fonte em `references/`) ou de jogo (`game-balance`).
 - **Superfície:** `index.html#surface-<sítio>` abre direto o pouso; `window.ASTRO_SURFACE` expõe estado e `goTo(id)` para testes.
+- **Medidor de estrelas (`host.starGauge`):** todo medidor de estrelas em minigames (atuais e futuros) deve acompanhar o resultado final de estrelas que o jogador terá (combinando pontuação principal, penalidades secundárias e teto de reinício, usando `MG.lib.starFills` quando aplicável), nunca apenas uma penalidade isolada.
 - **Teste** em 1440×900, 390×844 (retrato), 915×412, 844×390 e 667×375 (paisagem mobile) e com movimento reduzido (`npm run web:audit:mobile`).
 
 ### JavaScript (ferramentas)

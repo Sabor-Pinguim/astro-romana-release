@@ -11,6 +11,14 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.5] - 2026-11-29
+
+### Fixed
+- **Live star gauges aligned with final star outcome (`web/minigames/core.js`, `web/minigames/{l-o2,l-s1,l-s2,m-s1,m-s6}.js`, `web/locales/{en,pt,es}.js`):** Added `MG.lib.starFills(score, thresholds, opts)` and updated `host.starGauge` (with default `Result` / `Resultado` caption) so live star gauges track the projected final star count combining primary score, secondary penalties, and restart cap rather than secondary penalties alone. Also added `{ flex: true }` support to `ui.canvas` for full-screen mobile layouts.
+
+### Docs
+- **Star gauge invariant (`AGENTS.md`, `docs/experiments-implementation.md`):** Documented the requirement that all current and future minigame star gauges must reflect the player's final star outcome.
+
 ## [1.13.4] - 2026-11-29
 
 ### Fixed

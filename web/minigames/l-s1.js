@@ -102,7 +102,10 @@
       mBat?.set(battery / 100, battery < 25 ? 'danger' : 'warn');
       mCell.label(t('cellLabel', { pct: Math.round(health) }));
       mBat?.label(t('batteryLabel', { pct: Math.round(battery) }));
-      host.starGauge(Math.max(1, 3 - cutouts), host.tc('gauge.cutouts'));
+      const remO2 = Math.max(0, P.goal - o2);
+      const remTime = remO2 / (PEAK_GS * Math.max(0.35, health / 100));
+      const projGreen = (greenTime + remTime) / Math.max(0.001, time + remTime);
+      host.starGauge(MG.lib.starFills(projGreen, P.stars, { penalty: cutouts, penaltyMargin: health / 100 }));
       if (status) host.status(status);
     }
 
