@@ -10,7 +10,10 @@
 .lo2-win-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#1e6357}
 .lo2-storm{position:absolute;top:0;height:4px;background:repeating-linear-gradient(-45deg,var(--solar-amber) 0 4px,var(--bg-void) 4px 8px)}
 .lo2-playhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--starlight-cream)}
-.lo2-trend{position:absolute;top:0;width:0;height:0;margin-left:-6px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--amethyst);pointer-events:none}
+.lo2-trend{position:absolute;top:0;z-index:2;width:0;height:0;margin-left:-12px;border-left:12px solid transparent;border-right:12px solid transparent;border-top:18px solid var(--amethyst);filter:drop-shadow(0 2px 3px rgba(17,7,31,.85));pointer-events:none}
+@media (max-height:500px) and (orientation:landscape){
+  .lo2-trend{margin-left:-10px;border-left-width:10px;border-right-width:10px;border-top-width:15px}
+}
 
 /* Power split: cooler share (cold blue) grows from the left; the hatched reserve on the right belongs to the
    spacecraft while observing; the end stop marks the most the cooler can take. */

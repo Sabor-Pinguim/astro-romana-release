@@ -156,12 +156,7 @@
       board.append(b);
       return b;
     });
-    const pad = ui.el('div', 'mg-pad');
-    const arrow = (txt, dx, dy, key) => { const b = ui.button(txt, '', () => step(dx, dy)); b.className = ''; b.dataset.aria = key; return b; };
-    const padRow = ui.el('div');
-    padRow.append(arrow('←', -1, 0, 'moveLeft'), arrow('↓', 0, 1, 'moveDown'), arrow('→', 1, 0, 'moveRight'));
-    pad.append(arrow('↑', 0, -1, 'moveUp'), padRow);
-    host.body.append(readout.node, order, board, pad);
+    host.body.append(readout.node, order, board);
 
     const reached = () => path.filter(c => wpAt.has(c)).length;
     const blockedAt = i => sand.has(i) || revealed.has(i);
@@ -214,7 +209,6 @@
       const steps = path.length - 1;
       readout.set('wp', t('waypoint', { reached: r, total: L.waypoints.length }), r === L.waypoints.length ? 'good' : '');
       readout.set('steps', Number.isFinite(maxSteps) ? t('stepsLimit', { steps, max: maxSteps }) : t('steps', { steps }), steps > maxSteps - 2 ? 'danger' : '');
-      pad.querySelectorAll('button').forEach(b => { b.setAttribute('aria-label', t(b.dataset.aria)); b.disabled = !host.active; });
     }
 
     function moveTo(i, fromDrag) {
