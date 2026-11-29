@@ -51,7 +51,19 @@ jobs:
             test -s "$destination/index.html"
             test -s "$destination/index.models.js"
           }
+          strip_dev_mode() {
+            local destination=$1
+            rm -f "$destination/web/dev.js"
+            node -e '
+              const fs = require("fs");
+              const p = process.argv[1];
+              const html = fs.readFileSync(p, "utf8")
+                .replace(/\s*<script[^>]+src="web\/dev\.js"[^>]*><\/script>\s*/g, "\n");
+              fs.writeFileSync(p, html);
+            ' "$destination/index.html"
+          }
           copy_site main site
+          strip_dev_mode site
           copy_site dev site/dev
           touch site/.nojekyll
       - name: Upload GitHub Pages artifact

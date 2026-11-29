@@ -11,6 +11,14 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.9] - 2026-11-29
+
+### Fixed
+- **Cutscene stepper timer (`web/app.js`):** Updated the flight stepper countdown and progress bar every frame during active cutscenes (`earthTransfer`, `refuel`, `mars`, `landing`) using `cutscene.duration - cutscene.t` instead of leaving the timer frozen.
+
+### Changed
+- **Strip Dev Mode from production builds (`.github/workflows/site-artifact.yml`, `.github/workflows/release.yml`):** Removed `web/dev.js` and its `<script>` tag from the production `/` GitHub Pages deployment and the downloadable `astro-romana-vX.Y.Z-web.zip` release bundle while preserving Dev Mode in the `/dev/` preview.
+
 ## [1.12.8] - 2026-11-28
 
 ### Fixed

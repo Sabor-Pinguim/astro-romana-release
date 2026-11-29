@@ -3127,6 +3127,7 @@
           if (fillEl) fillEl.style.width = `${pct}%`;
         }
         window.dispatchEvent(new CustomEvent('astro:cockpit', { detail: flight }));
+        updateFlightStepper();
         if (keys.has('Escape') || p >= 1) {
           finishFlightCutscene();
         }
@@ -3295,8 +3296,14 @@
           left = active ? flight.orbit.left : done ? 0 : total;
         } else {
           const idx = Number(el.dataset.fstep);
-          total = phaseDuration(idx); active = !orbitOn && idx === flight.step; done = idx < flight.step || (orbitOn && idx === flight.step);
-          left = done ? 0 : active ? total - flight.phaseElapsed : total;
+          active = !orbitOn && idx === flight.step; done = idx < flight.step || (orbitOn && idx === flight.step);
+          if (active && flight.cutscene) {
+            total = Math.max(0.1, flight.cutscene.duration || 1);
+            left = Math.max(0, total - (flight.cutscene.t || 0));
+          } else {
+            total = phaseDuration(idx);
+            left = done ? 0 : active ? total - flight.phaseElapsed : total;
+          }
         }
         const fill = done ? 100 : active ? Math.min(100, Math.max(0, (1 - left / total) * 100)) : 0;
         el.classList.toggle('active', active);
