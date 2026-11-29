@@ -2497,6 +2497,7 @@
       const fromPct = Math.max(8, Math.min(48, Math.round(flight.ascent?.topLeftPct ?? 18)));
       const transferStart = approach + 1.1;
       flight.cutscene = { kind: 'refuel', t: 0, duration: transferStart + 5, approach, transferStart, fromPct, toPct: 100 };
+      flight.lastRefuelDuration = flight.cutscene.duration;
       showFlightCutscene(flight.cutscene);
       logFlight(t('cockpit.logs.orbitAchieved', { target: refuelTarget() }));
       radAudio.tone(660, 0.12, 'triangle', 0.05);
@@ -3298,8 +3299,19 @@
           const idx = Number(el.dataset.fstep);
           active = !orbitOn && idx === flight.step; done = idx < flight.step || (orbitOn && idx === flight.step);
           if (active && flight.cutscene) {
-            total = Math.max(0.1, flight.cutscene.duration || 1);
-            left = Math.max(0, total - (flight.cutscene.t || 0));
+            const c = flight.cutscene;
+            const MARS_ARRIVAL_DUR = 21.0;
+            if (idx === 2 && c.kind === 'refuel') {
+              total = c.duration + MARS_ARRIVAL_DUR;
+              left = Math.max(0, total - (c.t || 0));
+            } else if (idx === 2 && c.kind === 'mars') {
+              const refuelDur = flight.lastRefuelDuration || 10.1;
+              total = refuelDur + c.duration;
+              left = Math.max(0, c.duration - (c.t || 0));
+            } else {
+              total = Math.max(0.1, c.duration || 1);
+              left = Math.max(0, total - (c.t || 0));
+            }
           } else {
             total = phaseDuration(idx);
             left = done ? 0 : active ? total - flight.phaseElapsed : total;
