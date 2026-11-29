@@ -1,3 +1,5 @@
 /* O-O1 · Laser to Earth */
 .oo1-view{cursor:move}
-@media (max-height:500px){.oo1-view{max-width:420px;margin-inline:auto}}
+@media (max-width:640px),(max-height:500px) and (orientation:landscape){
+  .oo1-view{flex:1 1 0;min-height:130px;max-height:none;height:auto}
+}

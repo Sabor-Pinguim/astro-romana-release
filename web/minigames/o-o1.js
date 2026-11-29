@@ -139,7 +139,7 @@
 
     const readout = ui.readout(['dist', 'rate', 'time']);
     const badge = ui.el('div', 'mg-badge');
-    const view = ui.canvas(ASPECT, 'oo1-view');
+    const view = ui.canvas(ASPECT, 'oo1-view', { flex: true });
     view.node.setAttribute('role', 'img');
     const meters = ui.el('div', 'mg-meters');
     const mMem = ui.meter('');
@@ -188,8 +188,8 @@
     });
     view.node.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.id || !host.active) return;
-      const w = view.w || 1;
-      aim.x += (e.clientX - drag.x) / w; aim.y += (e.clientY - drag.y) / w;
+      const scale = Math.min(view.w || 1, (view.h || 1) / ASPECT);
+      aim.x += (e.clientX - drag.x) / scale; aim.y += (e.clientY - drag.y) / scale;
       drag.x = e.clientX; drag.y = e.clientY;
     });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) view.node.addEventListener(ev, () => { drag = null; });
@@ -223,10 +223,13 @@
     function draw() {
       view.fit();
       const ctx = view.ctx, s = view.w, H = view.h;
-      if (!s) return;
+      if (!s || !H) return;
+      // Fit the [0..1] × [0..ASPECT] telescope frame uniformly inside the canvas so Earth is never clipped.
+      const sc = Math.min(s, H / ASPECT), ox = (s - sc) / 2, oy = (H - sc * ASPECT) / 2;
+      const X = x => ox + x * sc, Y = y => oy + y * sc;
       ctx.fillStyle = C.view; ctx.fillRect(0, 0, s, H);
       ctx.fillStyle = C.muted;
-      for (const p of sky) ctx.fillRect(Math.round(p.x * s), Math.round(p.y * s), p.s, p.s);
+      for (const p of sky) ctx.fillRect(Math.round(p.x * s), Math.round((p.y / ASPECT) * H), p.s, p.s);
       // Sun glare (sunNoise): a hard-edged wedge of light from one side of the view.
       if (L.sun) {
         const x0 = L.sun > 0 ? s : 0, k = L.sun > 0 ? -1 : 1;
@@ -237,7 +240,7 @@
         ctx.globalAlpha = 1;
       }
       // Earth: a faceted disc lit from the upper left; a few land facets; it turns slowly.
-      const ex = EARTH.x * s, ey = EARTH.y * s, er = EARTH.r * s, N = 16, rot = host.reduced ? 0 : vt * 0.01;
+      const ex = X(EARTH.x), ey = Y(EARTH.y), er = EARTH.r * sc, N = 16, rot = host.reduced ? 0 : vt * 0.01;
       const light = -Math.PI * 0.75;
       for (let i = 0; i < N; i++) {
         const a0 = rot + (i / N) * Math.PI * 2, a1 = rot + ((i + 1) / N) * Math.PI * 2, am = (a0 + a1) / 2;
@@ -253,7 +256,7 @@
         ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a0) * er * 0.55, ey + Math.sin(a0) * er * 0.55); ctx.lineTo(ex + Math.cos(a1) * er * 0.55, ey + Math.sin(a1) * er * 0.55); ctx.closePath(); ctx.fill();
       }
       // Ground station and its lock ring.
-      const sx = st.x * s, sy = st.y * s, zr = L.zone * s;
+      const sx = X(st.x), sy = Y(st.y), zr = L.zone * sc;
       hexPath(ctx, sx, sy, zr, Math.PI / 6);
       if (locked && !cloud) { ctx.fillStyle = C.safe; ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1; }
       ctx.lineWidth = 2; ctx.strokeStyle = locked && !cloud ? C.safe : C.cream; ctx.stroke();
@@ -263,16 +266,16 @@
       for (const c of L.clouds) {
         const a = c.at - 1.2, b = c.at + c.dur + 1.2;
         if (!started || time < a || time > b) continue;
-        const k = (time - a) / (b - a), cx = sx + c.dir * lerp(-0.2, 0.2, k) * s, cy = sy - 0.01 * s;
+        const k = (time - a) / (b - a), cx = sx + c.dir * lerp(-0.2, 0.2, k) * sc, cy = sy - 0.01 * sc;
         const puffs = [[-0.05, 0.01, 0.045], [0, -0.012, 0.06], [0.052, 0.006, 0.042], [0.02, 0.025, 0.04], [-0.025, 0.028, 0.035]];
-        puffs.forEach(([ox, oy, r], i) => {
-          hexPath(ctx, cx + ox * s * (c.front ? 1.4 : 1), cy + oy * s, r * s * (c.front ? 1.25 : 1), i * 0.4);
+        puffs.forEach(([ox2, oy2, r], i) => {
+          hexPath(ctx, cx + ox2 * sc * (c.front ? 1.4 : 1), cy + oy2 * sc, r * sc * (c.front ? 1.25 : 1), i * 0.4);
           ctx.fillStyle = ICE[2 + (i % 3)]; ctx.globalAlpha = 0.92; ctx.fill();
         });
         ctx.globalAlpha = 1;
       }
       // The beam: a reticle where the laser lands.
-      const bx = beam.x * s, by = beam.y * s, col = cloud ? C.coral : locked ? C.safe : C.amber;
+      const bx = X(beam.x), by = Y(beam.y), col = cloud ? C.coral : locked ? C.safe : C.amber;
       ctx.strokeStyle = col; ctx.lineWidth = 2;
       ctx.beginPath();
       for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(bx + ux * 6, by + uy * 6); ctx.lineTo(bx + ux * 14, by + uy * 14); }
