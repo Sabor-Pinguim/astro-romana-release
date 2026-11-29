@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.13] - 2026-11-29
+
+### Changed
+- **GitHub Actions checkout v5 (`.github/workflows/promote-pr.yml`, `.github/workflows/release.yml`):** Upgraded `actions/checkout` from `v4` to `v5` (matching `ci.yml` and `site-artifact.yml`) to eliminate the Node.js 20 deprecation warning.
+
 ## [1.12.12] - 2026-11-29
 
 ### Added
