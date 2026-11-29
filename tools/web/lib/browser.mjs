@@ -81,7 +81,7 @@ export function startStaticServer(root = ROOT) {
   });
 }
 
-export function launchBrowser(bin, userDataDir) {
+function launchBrowserOnce(bin, userDataDir, timeoutMs) {
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, [
       '--headless=new',
@@ -91,31 +91,58 @@ export function launchBrowser(bin, userDataDir) {
       '--no-default-browser-check',
       '--disable-background-timer-throttling',
       '--mute-audio',
-      // CI runners have no GPU: software WebGL (SwiftShader) keeps the 3D surface running; no sandbox inside the VM.
-      ...(process.env.CI ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
+      // CI runners have no GPU: software WebGL (SwiftShader) keeps the 3D surface running; no sandbox / small /dev/shm inside the VM.
+      ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
       'about:blank',
-    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    ], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: process.env.CI ? { ...process.env, DBUS_SESSION_BUS_ADDRESS: '/dev/null' } : process.env,
+    });
 
     let stderr = '';
+    let settled = false;
     const timer = setTimeout(() => {
-      proc.kill();
+      if (settled) return;
+      settled = true;
+      proc.kill('SIGKILL');
       reject(new Error(`Timed out waiting for browser DevTools port. stderr=${stderr}`));
-    }, 15000);
+    }, timeoutMs);
 
     proc.stderr.on('data', chunk => {
+      if (settled) return;
       stderr += chunk.toString();
       const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
       if (m) {
+        settled = true;
         clearTimeout(timer);
         resolve({ proc, wsUrl: m[1] });
       }
     });
-    proc.on('error', err => { clearTimeout(timer); reject(err); });
+    proc.on('error', err => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
     proc.on('exit', code => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(new Error(`Browser exited early (${code}): ${stderr}`));
     });
   });
+}
+
+export async function launchBrowser(bin, userDataDir) {
+  const timeoutMs = process.env.CI ? 45000 : 20000;
+  try {
+    return await launchBrowserOnce(bin, userDataDir, timeoutMs);
+  } catch (err) {
+    if (!process.env.CI || !String(err?.message || '').includes('Timed out waiting for browser DevTools port')) {
+      throw err;
+    }
+    return await launchBrowserOnce(bin, userDataDir, timeoutMs);
+  }
 }
 
 export class CDPClient {
