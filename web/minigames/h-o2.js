@@ -17,6 +17,7 @@
   const TAP = 1; // game-balance: angular speed added by a short tap
   const TAP_COST = TAP / PULSE; // derived: fuel is proportional to the impulse, so a tap costs ¼ of a pulse
   const GRACE_S = 3; // game-balance: the clock starts at the first pulse or after this many seconds
+  const INTRO_BLINK_S = 1.5; // game-balance: flash target band and antenna needle together at start
   const WEAK = 0.6; // game-balance: share of the push left on the leaky side
   const LOW_FUEL = 0.8; // game-balance: fuel left when the tank is low
   const SUN_ALPHA = [0.08, 0.14]; // game-balance: steady torque of sunlight pressure (°/s², either way)
@@ -33,9 +34,9 @@
   // the measurement window; fuel: tank as a multiple of the least fuel (solve); three / two: fuel used, as a multiple
   // of that least fuel (+½ unit), for 3 and 2 stars.
   const LEVELS = {
-    easy: { angle: [105, 135], tol: 4, holdRate: 1.2, open: [16, 19], hold: 5, fuel: 3, three: 1.6, two: 2.5, mods: 0 },
-    normal: { angle: [95, 145], tol: 3, holdRate: 1, open: [13.5, 16], hold: 6, fuel: 2.5, three: 1.45, two: 2.2, mods: 1 },
-    hard: { angle: [85, 155], tol: 2, holdRate: 0.8, open: [12, 14], hold: 7, fuel: 2.3, three: 1.35, two: 1.9, mods: [1, 2] },
+    easy: { angle: [105, 135], tol: 10, holdRate: 1.2, open: [16, 19], hold: 5, fuel: 3, three: 1.6, two: 2.5, mods: 0 },
+    normal: { angle: [95, 145], tol: 7, holdRate: 1, open: [13.5, 16], hold: 6, fuel: 2.5, three: 1.45, two: 2.2, mods: 1 },
+    hard: { angle: [85, 155], tol: 4, holdRate: 0.8, open: [12, 14], hold: 7, fuel: 2.3, three: 1.35, two: 1.9, mods: [1, 2] },
   };
   // Modifiers with a real basis (references/experiments/experiments.md):
   //   sunPressure    after a reaction-wheel failure Kepler was balanced against the pressure of sunlight (E18): a
@@ -110,9 +111,9 @@
     view.node.setAttribute('role', 'img');
     const labelsRow = ui.el('div', 'mg-gauge-labels');
     const gauge = ui.el('div', 'mg-gauge ho2-gauge');
-    const pct = deg => ((clamp(deg - L.angle, -GAUGE_DEG, GAUGE_DEG) + GAUGE_DEG) / (2 * GAUGE_DEG)) * 100;
+    const pct = deg => ((clamp(L.angle - deg, -GAUGE_DEG, GAUGE_DEG) + GAUGE_DEG) / (2 * GAUGE_DEG)) * 100;
     const zone = ui.el('div', 'mg-gauge-zone is-good');
-    zone.style.left = `${pct(L.angle - L.tol)}%`; zone.style.width = `${pct(L.angle + L.tol) - pct(L.angle - L.tol)}%`;
+    zone.style.left = `${pct(L.angle + L.tol)}%`; zone.style.width = `${pct(L.angle - L.tol) - pct(L.angle + L.tol)}%`;
     const needle = ui.el('div', 'mg-needle');
     gauge.append(zone, needle);
     const meters = ui.el('div', 'mg-meters');
@@ -125,7 +126,11 @@
       pad.append(b);
       return b;
     };
-    const buttons = { pulseNeg: thruster(-1, false), tapNeg: thruster(-1, true), tapPos: thruster(1, true), pulsePos: thruster(1, false) };
+    // +1 (clockwise) swings the downward radar antenna left; -1 (counterclockwise) swings it right.
+    const buttons = { pulsePos: thruster(1, false), tapPos: thruster(1, true), tapNeg: thruster(-1, true), pulseNeg: thruster(-1, false) };
+    const brakeBtn = ui.button('', 'primary', () => brake());
+    brakeBtn.classList.add('ho2-brake');
+    pad.insertBefore(brakeBtn, buttons.tapNeg);
     const hint = ui.el('p', 'mg-hint');
     host.body.append(readout.node, view.node, labelsRow, gauge, meters, pad, hint);
 
@@ -151,22 +156,55 @@
       puff = { dir, tap, until: vt + 0.3 };
       hud();
     }
-    const KEYS = { ArrowLeft: [-1, false], KeyA: [-1, false], ArrowRight: [1, false], KeyD: [1, false], KeyQ: [-1, true], KeyE: [1, true] };
+    function brake() {
+      if (!host.active || ended) return;
+      const spin = Math.abs(omega);
+      if (spin < 0.05 || fuel <= 1e-9) return;
+      const dir = -Math.sign(omega);
+      const eff = dir === L.weakSide ? WEAK : 1;
+      const needFuel = spin / (PULSE * eff);
+      const spent = Math.min(fuel, needFuel);
+      begin();
+      fuel = Math.max(0, fuel - spent);
+      used += spent;
+      pulses++;
+      omega = spent + 1e-9 >= needFuel ? 0 : omega + dir * spent * PULSE * eff;
+      puff = { dir, tap: spent < 0.5, until: vt + 0.3 };
+      hud();
+    }
+    const KEYS = { ArrowLeft: [1, false], KeyA: [1, false], ArrowRight: [-1, false], KeyD: [-1, false], KeyQ: [1, true], KeyE: [-1, true] };
     host.onKey((e, down) => {
+      if (['Space', 'ArrowDown', 'KeyS'].includes(e.code)) {
+        if (down && !e.repeat) brake();
+        return true;
+      }
       const k = KEYS[e.code];
       if (!k) return false;
       if (down && !e.repeat) fire(k[0], k[1] || e.shiftKey);
       return true;
     });
 
+    const ICONS = {
+      pulsePos: '<svg class="ho2-icon" viewBox="0 0 36 24" aria-hidden="true"><polygon points="17,3 7,12 13,12 20,6" fill="currentColor"/><polygon points="7,12 17,21 20,18 13,12" fill="currentColor" opacity=".72"/><polygon points="28,3 18,12 24,12 31,6" fill="currentColor"/><polygon points="18,12 28,21 31,18 24,12" fill="currentColor" opacity=".72"/></svg>',
+      tapPos: '<svg class="ho2-icon" viewBox="0 0 28 24" aria-hidden="true"><polygon points="19,3 9,12 15,12 22,6" fill="currentColor"/><polygon points="9,12 19,21 22,18 15,12" fill="currentColor" opacity=".72"/></svg>',
+      brake: '<svg class="ho2-icon" viewBox="0 0 28 24" aria-hidden="true"><polygon points="9,2 19,2 25,8 25,16 19,22 9,22 3,16 3,8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter"/><polygon points="10,8 18,8 18,16 10,8" fill="currentColor"/><polygon points="10,8 18,16 10,16" fill="currentColor" opacity=".72"/></svg>',
+      tapNeg: '<svg class="ho2-icon" viewBox="0 0 28 24" aria-hidden="true"><polygon points="9,3 19,12 13,12 6,6" fill="currentColor"/><polygon points="19,12 9,21 6,18 13,12" fill="currentColor" opacity=".72"/></svg>',
+      pulseNeg: '<svg class="ho2-icon" viewBox="0 0 36 24" aria-hidden="true"><polygon points="8,3 18,12 12,12 5,6" fill="currentColor"/><polygon points="18,12 8,21 5,18 12,12" fill="currentColor" opacity=".72"/><polygon points="19,3 29,12 23,12 16,6" fill="currentColor"/><polygon points="29,12 19,21 16,18 23,12" fill="currentColor" opacity=".72"/></svg>',
+    };
+    buttons.pulsePos.innerHTML = ICONS.pulsePos;
+    buttons.tapPos.innerHTML = ICONS.tapPos;
+    brakeBtn.innerHTML = ICONS.brake;
+    buttons.tapNeg.innerHTML = ICONS.tapNeg;
+    buttons.pulseNeg.innerHTML = ICONS.pulseNeg;
+
     function labels() {
-      buttons.pulseNeg.textContent = t('pulseNeg'); buttons.tapNeg.textContent = t('tapNeg');
-      buttons.tapPos.textContent = t('tapPos'); buttons.pulsePos.textContent = t('pulsePos');
-      buttons.pulseNeg.setAttribute('aria-label', t('ariaPulse', { dir: dirName(-1), rate: PULSE }));
-      buttons.pulsePos.setAttribute('aria-label', t('ariaPulse', { dir: dirName(1), rate: PULSE }));
-      buttons.tapNeg.setAttribute('aria-label', t('ariaTap', { dir: dirName(-1), rate: TAP }));
-      buttons.tapPos.setAttribute('aria-label', t('ariaTap', { dir: dirName(1), rate: TAP }));
-      labelsRow.replaceChildren(ui.el('span', '', `−${GAUGE_DEG}°`), ui.el('span', '', t('gaugeTarget', { target: deg(L.angle, 0), tol: L.tol })), ui.el('span', '', `+${GAUGE_DEG}°`));
+      const setTip = (el, txt) => { el.setAttribute('aria-label', txt); el.title = txt; };
+      setTip(buttons.pulseNeg, t('ariaPulse', { dir: dirName(-1), rate: PULSE }));
+      setTip(buttons.pulsePos, t('ariaPulse', { dir: dirName(1), rate: PULSE }));
+      setTip(buttons.tapNeg, t('ariaTap', { dir: dirName(-1), rate: TAP }));
+      setTip(buttons.tapPos, t('ariaTap', { dir: dirName(1), rate: TAP }));
+      setTip(brakeBtn, t('ariaBrake'));
+      labelsRow.replaceChildren(ui.el('span', '', `+${GAUGE_DEG}°`), ui.el('span', '', t('gaugeTarget', { target: deg(L.angle, 0), tol: L.tol })), ui.el('span', '', `−${GAUGE_DEG}°`));
       hint.textContent = t('hint', { pulse: PULSE, tap: TAP });
       view.node.setAttribute('aria-label', t('viewAria'));
     }
@@ -181,11 +219,19 @@
       needle.className = `mg-needle${steady ? ' is-good' : Math.abs(err) > GAUGE_DEG ? ' is-cold' : ''}`;
       mFuel.label(t('fuelLabel', { left: U().decimal(fuel, 2), total: U().decimal(L.fuel, 2) }));
       mFuel.set(fuel / L.fuel, fuel < L.fuel * 0.25 ? 'danger' : 'warn');
+      const remWin = time < L.tOpen ? L.hold : Math.max(0, end - time);
+      const dataFills = MG.lib.starFills(Math.min(1, (echo + remWin) / L.hold), DATA);
       const lim3 = L.fuelMin * P.three + 0.5, lim2 = L.fuelMin * P.two + 0.5;
-      host.starGauge([1, clamp((lim2 - used) / Math.max(1e-6, lim2 - lim3), 0, 1), clamp((lim3 - used) / Math.max(1e-6, lim3), 0, 1)], host.tc('gauge.fuel'));
+      const fuelFills = used <= lim3
+        ? [1, 1, clamp((lim3 - used) / Math.max(1e-6, lim3), 0.05, 1)]
+        : used <= lim2
+          ? [1, clamp((lim2 - used) / Math.max(1e-6, lim2 - lim3), 0.05, 1), 0]
+          : [1, 0, 0];
+      host.starGauge([0, 1, 2].map(i => Math.min(dataFills[i], fuelFills[i])));
       mEcho.label(t('echoLabel', { pct: Math.round((echo / L.hold) * 100) }));
       mEcho.set(echo / L.hold, echo / L.hold >= DATA[1] ? '' : 'info');
       for (const [key, b] of Object.entries(buttons)) b.disabled = ended || fuel + 1e-9 < (key.startsWith('tap') ? TAP_COST : 1);
+      brakeBtn.disabled = ended || Math.abs(omega) < 0.05 || fuel <= 1e-9;
     }
 
     function draw() {
@@ -217,12 +263,14 @@
         ctx.beginPath(); ctx.moveTo(cx + ux * R, dy + uy * R); ctx.lineTo(cx + ux * (R - (major ? 7 : 4)), dy + uy * (R - (major ? 7 : 4))); ctx.stroke();
       }
       const steady = Math.abs(theta - L.angle) <= L.tol && Math.abs(omega) <= L.holdRate;
+      const introBlink = vt < INTRO_BLINK_S ? (host.reduced ? 0.8 : 0.5 + 0.5 * Math.sin(vt * Math.PI * 2 * 3.2)) : 0;
       ctx.fillStyle = C.safe;
       ctx.beginPath(); ctx.moveTo(cx, dy);
       for (let a = L.angle - L.tol; a <= L.angle + L.tol + 1e-6; a += L.tol / 4) { const [ux, uy] = dir(a); ctx.lineTo(cx + ux * R, dy + uy * R); }
-      ctx.closePath(); ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.closePath(); ctx.globalAlpha = 0.34 + 0.48 * introBlink; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = C.safe; ctx.lineWidth = introBlink > 0 ? 2 : 1.25; ctx.stroke();
       const [tx, ty] = dir(L.angle), [px, py] = [-ty, tx];
-      ctx.fillStyle = C.safe;
+      ctx.fillStyle = introBlink > 0.5 ? C.cream : C.safe;
       ctx.beginPath(); ctx.moveTo(cx + tx * (R + 1), dy + ty * (R + 1)); ctx.lineTo(cx + tx * (R + 10) + px * 6, dy + ty * (R + 10) + py * 6); ctx.lineTo(cx + tx * (R + 10) - px * 6, dy + ty * (R + 10) - py * 6); ctx.closePath(); ctx.fill();
       ctx.font = `700 ${Math.max(10, Math.round(H * 0.05))}px ${C.heading}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(deg(L.angle, 0), cx + tx * (R + 26), dy + ty * (R + 22));
@@ -254,7 +302,8 @@
       ctx.restore();
       // Needle on the dial.
       const [nx, ny] = dir(theta);
-      ctx.strokeStyle = steady ? C.safe : C.amber; ctx.lineWidth = 3;
+      ctx.strokeStyle = steady ? C.safe : introBlink > 0.5 ? C.cream : C.amber;
+      ctx.lineWidth = 3 + 3.5 * introBlink;
       ctx.beginPath(); ctx.moveTo(cx + nx * (R - 14), dy + ny * (R - 14)); ctx.lineTo(cx + nx * (R + 4), dy + ny * (R + 4)); ctx.stroke();
     }
 
