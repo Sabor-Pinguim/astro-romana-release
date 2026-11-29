@@ -886,6 +886,7 @@
           helenaDockDesc_touch: 'Align the cabin hatch with the rotating station port on the centre monitor. Tap/drag the 3D monitor or controllers, or use the on-screen controls. Every movement uses fuel.',
           dockForwardBtn: '▲ Close In<kbd>W · E</kbd>',
           dockBackBtn: '▼ Brake<kbd>S · Q</kbd>',
+          resetBreakerBtn: 'Lucas · Reset tripped breaker',
           edlDeployBtn: 'Deploy EDL Parachute',
           edlDeployedBtn: 'EDL Parachute Deployed ✓',
           dockFuelLabel: 'Docking fuel',
