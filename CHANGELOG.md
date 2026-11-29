@@ -13,8 +13,17 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ## [1.13.5] - 2026-11-29
 
+### Added
+- **H-O2 radar roll brake & low-poly controls (`web/minigames/h-o2.js`, `web/minigames/h-o2.css`, `web/locales/experiments/h-o2.js`):** Added a center Brake button (`Space` / `↓` / `S`) that zeroes spin using exact proportional propellant, widened the green target tolerance per difficulty (`±10° / ±7° / ±4°`), added a synchronized 1.5 s intro blink for the green band and yellow antenna needle, inverted left/right controls to match visual rotation, and replaced button labels with faceted low-poly SVG icons (keeping localized `title` and `aria-label`).
+
+### Changed
+- **H-O1 aerobraking visual clarity & difficulty balance (`web/minigames/h-o1.js`, `web/locales/experiments/h-o1.js`):** Split the drag corridor into a green ideal braking band (`q >= 2★`) and an amber weak-braking band, removed the redundant horizontal heat×braking bar, added a blinking cue on the green band until the spacecraft enters it, and shifted difficulty tiers down so Easy is noticeably wider and gentler.
+- **Guide preview clips (`assets/minigames/{en,pt,es}/{h-o1,h-o2,h-s1,l-o2,m-o3,o-o1}.gif`, `tools/web/minigame-clips/h-o2.mjs`):** Updated the `H-O2` autopilot for the inverted controls and Brake button, and re-recorded the 18 guide clips across `en`, `pt`, and `es`.
+
 ### Fixed
-- **Live star gauges aligned with final star outcome (`web/minigames/core.js`, `web/minigames/{l-o2,l-s1,l-s2,m-s1,m-s6}.js`, `web/locales/{en,pt,es}.js`):** Added `MG.lib.starFills(score, thresholds, opts)` and updated `host.starGauge` (with default `Result` / `Resultado` caption) so live star gauges track the projected final star count combining primary score, secondary penalties, and restart cap rather than secondary penalties alone. Also added `{ flex: true }` support to `ui.canvas` for full-screen mobile layouts.
+- **Live star gauges aligned with final star outcome (`web/minigames/core.js`, `web/minigames/{h-o1,h-o2,l-o2,l-s1,l-s2,m-s1,m-s6}.js`, `web/locales/{en,pt,es}.js`):** Added `MG.lib.starFills(score, thresholds, opts)` and updated `host.starGauge` (default `Result` / `Resultado` caption) so live star gauges track projected final stars combining primary score, secondary penalties, and restart cap.
+- **Minigame responsiveness & visual polish (`web/minigames/{o-o1,l-o2,m-o3,h-s1}.{js,css}`, `web/locales/experiments/h-s1.js`):** Added `{ flex: true }` canvas sizing for `O-O1` and `M-O3` with uniform centered scaling in `O-O1`, enlarged the purple trend arrow in `L-O2`, added crisp borders to gas cards in `M-O3`, and removed the D-pad in `H-S1` to center a larger board below the order bar.
+- **Dev Mode completion & slashed zero (`web/dev.js`, `index.html`, `web/minigames.css`, `web/app.js`):** Hid the duplicate Close button in `#dev-exp-dialog`, renamed `New seed / Replay` to `Restart` and hid it when the player already earned the maximum stars for that attempt, and added `.slashed-zero` styling on uppercase `0`-star buttons (`End with 0 stars`, `Skip mine (0 stars)`).
 
 ### Docs
 - **Star gauge invariant (`AGENTS.md`, `docs/experiments-implementation.md`):** Documented the requirement that all current and future minigame star gauges must reflect the player's final star outcome.

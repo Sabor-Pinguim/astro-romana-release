@@ -2743,7 +2743,7 @@
         <h4>${t('experiments.orbit.title')}</h4>
         <div class="orbit-exp-list">${rows}</div>
         <div class="orbit-foot"><span class="orbit-window" id="orbit-window">${t('experiments.orbit.window', { time: clock(o.left) })}</span>
-          ${myPending ? `<button class="button quiet" type="button" data-orbit-skip>${t('experiments.orbit.skip')}</button>` : ''}
+          ${myPending ? `<button class="button quiet" type="button" data-orbit-skip>${t('experiments.orbit.skip').replace(/\b0\b/g, '<span class="slashed-zero">0</span>')}</button>` : ''}
           ${net.isGuest ? `<span class="mp-watch">${t('experiments.orbit.waitHost')}</span>` : `<button class="button primary" type="button" data-orbit-end ${all ? '' : 'disabled'}>${t(all ? 'experiments.orbit.startDescent' : 'experiments.orbit.locked')}</button>`}</div>`;
       $$('[data-orbit-play]', box).forEach(b => b.addEventListener('click', () => playOrbit(b.dataset.orbitPlay)));
       $('[data-orbit-skip]', box)?.addEventListener('click', skipMyOrbit);
