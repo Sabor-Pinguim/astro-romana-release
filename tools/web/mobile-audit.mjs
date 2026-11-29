@@ -224,11 +224,18 @@ async function runViewport(cdp, baseUrl, vp) {
       window.ASTRO_SIM.flight.vehicle.boosterDetached &&
       JSON.stringify(window.ASTRO_SIM.flight.vehicle.assembly) === JSON.stringify(window.ASTRO.state.rocket)`,
       'orbital refuelling with the player assembly and the booster detached');
-    // Verify cutscene stepper timer actually ticks down (not frozen).
+    // Verify cutscene stepper timer actually ticks down (not frozen). Poll instead of a fixed delay because
+    // software WebGL (SwiftShader) on CI clamps dt=0.05/frame and can take >1.25s wall-clock for 1s of sim time.
     const tBefore = (await cdp.send('Runtime.evaluate', { expression: "document.querySelector('#cutscene-stepper [data-fstep=\"2\"] [data-phase-time]')?.textContent || ''", returnByValue: true }, sessionId)).result?.value;
-    await delay(1250);
-    const tAfter = (await cdp.send('Runtime.evaluate', { expression: "document.querySelector('#cutscene-stepper [data-fstep=\"2\"] [data-phase-time]')?.textContent || ''", returnByValue: true }, sessionId)).result?.value;
-    if (!tBefore || !tAfter || tBefore === tAfter) errors.push(`Cutscene stepper timer did not advance (${tBefore} -> ${tAfter})`);
+    if (!tBefore) {
+      errors.push('Cutscene stepper timer readout missing on refuel cutscene');
+    } else {
+      await waitFor(
+        `(document.querySelector('#cutscene-stepper [data-fstep="2"] [data-phase-time]')?.textContent || '') !== ${JSON.stringify(tBefore)}`,
+        `cutscene stepper timer to advance from ${tBefore}`,
+        10000
+      );
+    }
     await click('#cutscene-skip');
     await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'mars' && window.ASTRO_SIM.flight.vehicle.boosterDetached",
       'Mars arrival with the booster still detached');
