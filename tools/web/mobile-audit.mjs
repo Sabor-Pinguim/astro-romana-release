@@ -19,6 +19,7 @@ const VIEWPORTS = [
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
+const failOnErrors = args.includes('--fail-on-errors');
 // --smoke (npm run web:smoke, CI): one desktop viewport with reduced motion, plus a mission end to end through the
 // test hooks: the launch pad cutscene, the surface with the player's experiments done, boarding and the results.
 // Fails (exit 1) on any page exception, console.error or step that never happens; layout warnings only print.
@@ -223,6 +224,18 @@ async function runViewport(cdp, baseUrl, vp) {
       window.ASTRO_SIM.flight.vehicle.boosterDetached &&
       JSON.stringify(window.ASTRO_SIM.flight.vehicle.assembly) === JSON.stringify(window.ASTRO.state.rocket)`,
       'orbital refuelling with the player assembly and the booster detached');
+    // Verify cutscene stepper timer actually ticks down (not frozen). Poll instead of a fixed delay because
+    // software WebGL (SwiftShader) on CI clamps dt=0.05/frame and can take >1.25s wall-clock for 1s of sim time.
+    const tBefore = (await cdp.send('Runtime.evaluate', { expression: "document.querySelector('#cutscene-stepper [data-fstep=\"2\"] [data-phase-time]')?.textContent || ''", returnByValue: true }, sessionId)).result?.value;
+    if (!tBefore) {
+      errors.push('Cutscene stepper timer readout missing on refuel cutscene');
+    } else {
+      await waitFor(
+        `(document.querySelector('#cutscene-stepper [data-fstep="2"] [data-phase-time]')?.textContent || '') !== ${JSON.stringify(tBefore)}`,
+        `cutscene stepper timer to advance from ${tBefore}`,
+        10000
+      );
+    }
     await click('#cutscene-skip');
     await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'mars' && window.ASTRO_SIM.flight.vehicle.boosterDetached",
       'Mars arrival with the booster still detached');
@@ -295,21 +308,22 @@ async function main() {
     }
 
     let issueCount = 0;
+    let hardFailures = 0;
     for (const r of all) {
       const problems = [];
-      if (r.hOverflow > 0) problems.push(`hOverflow=${r.hOverflow}px`);
+      if (r.hOverflow > 0) { problems.push(`hOverflow=${r.hOverflow}px`); hardFailures++; }
       if (r.offRight.length) problems.push(`offRight=${JSON.stringify(r.offRight)}`);
       if (r.clipped.length) problems.push(`clipped=${JSON.stringify(r.clipped)}`);
       if (r.smallTouch.length) problems.push(`smallTouch(<32px)=${JSON.stringify(r.smallTouch)}`);
-      if (r.errors.length) problems.push(`errors=${JSON.stringify(r.errors)}`);
+      if (r.errors.length) { problems.push(`errors=${JSON.stringify(r.errors)}`); hardFailures++; }
       if (problems.length) {
         issueCount += problems.length;
         console.log(`WARN [${r.viewport}] ${r.stage}: ${problems.join(' | ')}`);
       }
     }
-    console.log(`Mobile audit complete: ${all.length} checks across ${VIEWPORTS.length} viewports, ${issueCount} issue group(s).`);
+    console.log(`Mobile audit complete: ${all.length} checks across ${VIEWPORTS.length} viewports, ${issueCount} issue group(s), ${hardFailures} hard failure(s).`);
     if (saveScreenshots) console.log(`Screenshots saved to ${screenshotDir}`);
-    if (strict && issueCount > 0) process.exitCode = 1;
+    if ((strict && issueCount > 0) || (failOnErrors && hardFailures > 0)) process.exitCode = 1;
   } finally {
     cdp?.close();
     proc?.kill();

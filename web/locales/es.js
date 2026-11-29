@@ -886,6 +886,7 @@
           helenaDockDesc_touch: 'Alinea la escotilla de cabina con el puerto giratorio de la estación en el monitor central. Toca/arrastra el monitor 3D o los mandos, o usa los controles en pantalla. Cada movimiento consume combustible.',
           dockForwardBtn: '▲ Acercar<kbd>W · E</kbd>',
           dockBackBtn: '▼ Frenar<kbd>S · Q</kbd>',
+          resetBreakerBtn: 'Lucas · Rearmar disyuntor',
           edlDeployBtn: 'Desplegar paracaídas EDL',
           edlDeployedBtn: 'Paracaídas EDL desplegado ✓',
           dockFuelLabel: 'Combustible de acople',

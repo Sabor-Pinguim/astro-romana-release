@@ -2441,8 +2441,7 @@
     function pickEmergencyStep(d) {
       if (!LV().penalties) return null; // Easy mode: the cockpit steps use automatic sequences.
       if (!d.ready || d.overweight || !state.rocket.booster.fins) return 0; // Liftoff manual
-      if (d.powerDeficit) return 1; // Cabin/cruise manual
-      if (!d.marsOk || d.refuelTarget > 65) return 2; // Orbital refuel manual
+      if (d.powerDeficit || !d.marsOk || d.refuelTarget > 65) return 2; // Unified orbital docking (+ Lucas breakers on power deficit)
       if (!d.hasTrn && !d.hasLoftid) return 3; // Landing manual without either landing aid
       return null;
     }
@@ -2497,6 +2496,7 @@
       const fromPct = Math.max(8, Math.min(48, Math.round(flight.ascent?.topLeftPct ?? 18)));
       const transferStart = approach + 1.1;
       flight.cutscene = { kind: 'refuel', t: 0, duration: transferStart + 5, approach, transferStart, fromPct, toPct: 100 };
+      flight.lastRefuelDuration = flight.cutscene.duration;
       showFlightCutscene(flight.cutscene);
       logFlight(t('cockpit.logs.orbitAchieved', { target: refuelTarget() }));
       radAudio.tone(660, 0.12, 'triangle', 0.05);
@@ -2886,6 +2886,8 @@
         flight.refuelDone = 0;
         if (flight.emergencyStep === 2) {
           flight.portDock = { x: .45, y: -.3, z: PORT_DOCK.zStart, fuel: 100, status: 'approach' };
+          flight.breakers = [Boolean(flight.design?.powerDeficit), false, false];
+          flight.sparksUntil = flight.design?.powerDeficit ? performance.now() + 2800 : 0;
           flight.orbitalEmergency = {
             stage: ['controls', 'spectator'].includes(flight.orbitalPreview) ? 'control' : 'approach', elapsed: 0,
             reason: flight.design.marsOk ? 'highDemand' : 'shortfall',
@@ -3096,7 +3098,8 @@
         flight.raf = requestAnimationFrame(flightTick);
         return;
       }
-      const dt = Math.min(0.05, (now - flight.lastTime) / 1000);
+      const rawDt = Math.max(0, (now - flight.lastTime) / 1000);
+      const dt = Math.min(0.05, rawDt);
       flight.lastTime = now;
       const keys = inputOf().keys; // mine and the remote pilot's, when we fly this step
       if (!net.isGuest) brownoutTick(dt);
@@ -3111,7 +3114,8 @@
 
       if (flight.cutscene) {
         const c = flight.cutscene;
-        c.t += dt;
+        // Cutscenes have no spring-damper physics; allow up to 0.5s/frame so low-FPS / SwiftShader renders keep real-time pacing.
+        c.t += Math.min(0.5, rawDt);
         const p = Math.min(1, c.t / c.duration);
         if (c.kind === 'earthTransfer' && c.t >= c.separationAt && flight.vehicle) {
           flight.vehicle.boosterDetached = true;
@@ -3127,6 +3131,7 @@
           if (fillEl) fillEl.style.width = `${pct}%`;
         }
         window.dispatchEvent(new CustomEvent('astro:cockpit', { detail: flight }));
+        updateFlightStepper();
         if (keys.has('Escape') || p >= 1) {
           finishFlightCutscene();
         }
@@ -3295,8 +3300,25 @@
           left = active ? flight.orbit.left : done ? 0 : total;
         } else {
           const idx = Number(el.dataset.fstep);
-          total = phaseDuration(idx); active = !orbitOn && idx === flight.step; done = idx < flight.step || (orbitOn && idx === flight.step);
-          left = done ? 0 : active ? total - flight.phaseElapsed : total;
+          active = !orbitOn && idx === flight.step; done = idx < flight.step || (orbitOn && idx === flight.step);
+          if (active && flight.cutscene) {
+            const c = flight.cutscene;
+            const MARS_ARRIVAL_DUR = 21.0;
+            if (idx === 2 && c.kind === 'refuel') {
+              total = c.duration + MARS_ARRIVAL_DUR;
+              left = Math.max(0, total - (c.t || 0));
+            } else if (idx === 2 && c.kind === 'mars') {
+              const refuelDur = flight.lastRefuelDuration || 10.1;
+              total = refuelDur + c.duration;
+              left = Math.max(0, c.duration - (c.t || 0));
+            } else {
+              total = Math.max(0.1, c.duration || 1);
+              left = Math.max(0, total - (c.t || 0));
+            }
+          } else {
+            total = phaseDuration(idx);
+            left = done ? 0 : active ? total - flight.phaseElapsed : total;
+          }
         }
         const fill = done ? 100 : active ? Math.min(100, Math.max(0, (1 - left / total) * 100)) : 0;
         el.classList.toggle('active', active);
@@ -3500,6 +3522,7 @@
             <button class="button primary" type="button" data-hold="forward" ${dockActive ? '' : 'disabled'}>${t('cockpit.cards.dockForwardBtn')}</button>
             <button class="button secondary" type="button" data-hold="back" ${dockActive ? '' : 'disabled'}>${t('cockpit.cards.dockBackBtn')}</button>
           </div>
+          ${flight.breakers.some(Boolean) ? `<button class="button amber" type="button" data-act="breaker">${t('cockpit.cards.resetBreakerBtn')}</button>` : ''}
           <p>${flight.portDock?.status === 'failed' ? t('cockpit.cards.dockFailedMsg') : flight.portDock?.status === 'success' ? t('cockpit.cards.dockSuccessMsg') : t('cockpit.cards.dockHelpMsg', { dist: U.distanceM(PORT_DOCK.zLatch, 2) })}</p>`;
       } else if (flight.step === 2) {
         const g = flight.docking, aligned = g ? Math.round(g.share() * 100) : 0;
@@ -3573,11 +3596,16 @@
         const idx = btn.dataset.idx !== undefined ? Number(btn.dataset.idx) : undefined;
         handleCockpitAction(btn.dataset.act, idx);
       }));
-      // In a room, the crew member who flies this step has the controls; the others watch.
+      // In a room, the crew member who flies this step has the controls; the others watch (except Lucas resetting a tripped breaker).
       const seats = stepCrew();
+      if (net.mode !== 'solo') {
+        $$('[data-act]', box).forEach(b => { if (!canAct(crewFor(b.dataset.act))) b.disabled = true; });
+      }
       if (net.mode !== 'solo' && !canAct(seats)) {
-        $$('[data-act],[data-hold]', box).forEach(b => { b.disabled = true; });
-        box.insertAdjacentHTML('beforeend', `<p class="mp-watch">${t('cockpit.cards.watchCrew', { names: crewNames(seats), verb: seats.length > 1 ? t('cockpit.cards.flyPlural') : t('cockpit.cards.flySingular') })}</p>`);
+        $$('[data-hold]', box).forEach(b => { b.disabled = true; });
+        if (!canAct(ACTION_CREW.breaker) || !flight.breakers.some(Boolean)) {
+          box.insertAdjacentHTML('beforeend', `<p class="mp-watch">${t('cockpit.cards.watchCrew', { names: crewNames(seats), verb: seats.length > 1 ? t('cockpit.cards.flyPlural') : t('cockpit.cards.flySingular') })}</p>`);
+        }
       }
       updateCockpitHUD();
       syncFlight(true);

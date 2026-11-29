@@ -11,6 +11,65 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.4] - 2026-11-29
+
+### Fixed
+- **Cutscene timer pacing & background 3D render (`web/app.js`, `web/flight.js`):** Relaxed the cutscene clock clamp from `0.05s` to `0.5s` per frame so cutscenes keep real-time pacing at low FPS (including SwiftShader on CI) without slowing the stepper countdown, and paused the hidden 3D cockpit render loop while a fullscreen flight cutscene overlay is active.
+
+## [1.13.3] - 2026-11-29
+
+### Fixed
+- **Smoke test cutscene timer assertion (`tools/web/mobile-audit.mjs`):** Replaced the fixed `1250ms` delay with `waitFor` polling (10s timeout) so the cutscene stepper countdown assertion handles slower software WebGL (SwiftShader) frame rates on CI without false negatives.
+
+## [1.13.2] - 2026-11-29
+
+### Fixed
+- **CI headless Chrome startup (`tools/web/lib/browser.mjs`):** Added `--disable-dev-shm-usage`, muted DBus session lookups on CI (`DBUS_SESSION_BUS_ADDRESS=/dev/null`), increased the DevTools startup timeout to 45s on CI, and added an automatic cold-start retry to prevent flaky `e2e-smoke` timeouts on Linux runners.
+
+## [1.13.1] - 2026-11-29
+
+### Fixed
+- **Production bundle & 21-minigame DOM test (`tools/web/verify-prod-bundle.mjs`):** Fixed `startStaticServer` / `launchBrowser` CDP integration, replaced fixed delay with readiness polling, and added a live DOM mount check across all 21 minigames to catch `mount()` / `starGauge()` runtime errors.
+
+### Changed
+- **Higher-signal CI tests (`tools/web/mobile-audit.mjs`, `.github/workflows/ci.yml`):** Added `--fail-on-errors` to fail CI on any JS/console error or horizontal overflow across all 6 viewports, added a cutscene stepper countdown assertion to `--smoke`, and gated heavy GLB/WAV/terrain validators to run only when `assets/` or generator tools change.
+
+## [1.13.0] - 2026-11-29
+
+### Added
+- **Multi-layer parallel CI pipeline (`.github/workflows/ci.yml`, `package.json`):** Split CI into 5 parallel jobs (`static-and-experiments`, `assets-and-security`, `server-tests`, `e2e-smoke`, `prod-bundle-verify`) converging into the single `checks` gate, covering all 21 minigame generators/solvers (`test:experiments`), 3D/audio/terrain manifest validation (`test:assets`), production dependency auditing (`test:security`), responsive mobile audit (`web:audit:mobile`), and production bundle verification.
+- **Production bundle verifier (`tools/web/verify-prod-bundle.mjs`):** Assembles the exact Dev-Mode-stripped production package in a temp directory, verifies `web/dev.js` removal and all 91 local asset references in `index.html`, and checks clean browser boot with zero HTTP ≥ 400 responses or console errors.
+- **Native GitHub Auto-Merge with `hold` brake (`.github/workflows/promote-pr.yml`):** Automatically enables `gh pr merge --auto --merge` on the `dev → main` promotion PR unless the PR carries the `hold` label.
+- **Dependency security & PR governance (`.github/dependabot.yml`, `.github/pull_request_template.md`):** Added weekly Dependabot security checks targeting `dev` (root npm, `multiplayer/` npm, and GitHub Actions) and a standard PR checklist template.
+
+## [1.12.13] - 2026-11-29
+
+### Changed
+- **GitHub Actions checkout v5 (`.github/workflows/promote-pr.yml`, `.github/workflows/release.yml`):** Upgraded `actions/checkout` from `v4` to `v5` (matching `ci.yml` and `site-artifact.yml`) to eliminate the Node.js 20 deprecation warning.
+
+## [1.12.12] - 2026-11-29
+
+### Added
+- **Automated `dev → main` PR workflow (`.github/workflows/promote-pr.yml`):** Automatically creates or updates a promotion Pull Request from `dev` to `main` on every push to `dev`, populated with the `CHANGELOG.md` entries and commit log since `main`.
+
+## [1.12.11] - 2026-11-29
+
+### Changed
+- **Unified Orbital Docking step & Lucas breaker interaction (`index.html`, `web/app.js`, `web/locales/{en,pt,es}.js`):** Removed the duplicate Cabin Docking step from the flight and cutscene steppers (now `01 Liftoff & Max-Q → 02 Orbital docking → 03 Mars orbit → 04 Mars landing`), routed power-deficit emergencies into the unified Orbital Docking alert-and-control sequence, and added a Lucas breaker-reset action button (also usable by Lucas in multiplayer while Helena flies).
+
+## [1.12.10] - 2026-11-29
+
+### Fixed
+- **Continuous orbital docking countdown (`web/app.js`):** Combined the `refuel` and `mars` arrival cutscenes into a single continuous countdown on step `03` (`Acoplagem Orbital`) instead of resetting and counting down twice.
+
+## [1.12.9] - 2026-11-29
+
+### Fixed
+- **Cutscene stepper timer (`web/app.js`):** Updated the flight stepper countdown and progress bar every frame during active cutscenes (`earthTransfer`, `refuel`, `mars`, `landing`) using `cutscene.duration - cutscene.t` instead of leaving the timer frozen.
+
+### Changed
+- **Strip Dev Mode from production builds (`.github/workflows/site-artifact.yml`, `.github/workflows/release.yml`):** Removed `web/dev.js` and its `<script>` tag from the production `/` GitHub Pages deployment and the downloadable `astro-romana-vX.Y.Z-web.zip` release bundle while preserving Dev Mode in the `/dev/` preview.
+
 ## [1.12.8] - 2026-11-28
 
 ### Fixed

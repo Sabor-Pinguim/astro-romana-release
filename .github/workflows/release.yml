@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -168,8 +168,20 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         run: |
           ZIP="${{ steps.meta.outputs.zip }}"
-          zip -r "$ZIP" index.html index.models.js index.terrain.*.js web assets \
-            -x "assets/minigames/README.md"
+          rm -rf release-dist
+          mkdir -p release-dist
+          cp index.html manifest.webmanifest index.models.js index.terrain.*.js release-dist/
+          cp -a web assets release-dist/
+          rm -f release-dist/web/dev.js release-dist/assets/minigames/README.md
+          node -e '
+            const fs = require("fs");
+            const p = "release-dist/index.html";
+            const html = fs.readFileSync(p, "utf8")
+              .replace(/\s*<script[^>]+src="web\/dev\.js"[^>]*><\/script>\s*/g, "\n");
+            fs.writeFileSync(p, html);
+          '
+          (cd release-dist && zip -r "../$ZIP" .)
+          rm -rf release-dist
           sha256sum "$ZIP" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 

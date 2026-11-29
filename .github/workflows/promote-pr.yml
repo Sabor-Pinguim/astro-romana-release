@@ -1,0 +1,107 @@
+name: Promote dev to main PR
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: promote-dev-pr
+  cancel-in-progress: true
+
+jobs:
+  promote-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Check commits ahead of main
+        id: ahead
+        run: |
+          git fetch origin main
+          COUNT=$(git rev-list --count origin/main..HEAD)
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "Commits ahead of main: $COUNT"
+
+      - name: Build PR title and description
+        if: steps.ahead.outputs.count != '0'
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+
+            const devVersion = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            let mainVersion = "";
+            try {
+              mainVersion = JSON.parse(execSync("git show origin/main:package.json", { encoding: "utf8" })).version;
+            } catch {}
+
+            const md = fs.readFileSync("CHANGELOG.md", "utf8").replace(/\r\n/g, "\n");
+            const start = md.indexOf(`## [${devVersion}]`);
+            let notes = "";
+            if (start !== -1) {
+              const end = mainVersion ? md.indexOf(`\n## [${mainVersion}]`, start) : -1;
+              notes = md.slice(start, end === -1 ? undefined : end).trim();
+            }
+
+            const commits = execSync("git log origin/main..HEAD --pretty=format:\"- `%h` %s\"", { encoding: "utf8" }).trim();
+            const range = mainVersion && mainVersion !== devVersion ? `v${mainVersion} → v${devVersion}` : `v${devVersion}`;
+            const title = `Release v${devVersion} (dev → main)`;
+
+            const body = [
+              `## Summary`,
+              `Promotes \`dev\` (**${range}**) to \`main\`.`,
+              ``,
+              notes || `_No CHANGELOG entries found for v${devVersion}._`,
+              ``,
+              `<details>`,
+              `<summary>Commits included (${commits ? commits.split("\n").length : 0})</summary>`,
+              ``,
+              commits,
+              ``,
+              `</details>`,
+              ``,
+              `---`,
+              `## Verification`,
+              `- [ ] GitHub Actions \`checks\` passing on this PR`,
+              `- [ ] Preview verified on \`/dev/\``,
+              ``,
+              `_This pull request is automatically kept up to date whenever \`dev\` receives new commits._`,
+            ].join("\n");
+
+            fs.writeFileSync("pr-body.md", body + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${title}\n`);
+          '
+
+      - name: Create or update PR (dev -> main) and enable auto-merge
+        if: steps.ahead.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="${{ steps.meta.outputs.title }}"
+          PR_NUM=$(gh pr list --base main --head dev --state open --json number --jq '.[0].number // empty')
+          if [ -n "$PR_NUM" ]; then
+            gh pr edit "$PR_NUM" --title "$TITLE" --body-file pr-body.md
+            echo "Updated PR #$PR_NUM"
+          else
+            URL=$(gh pr create --base main --head dev --title "$TITLE" --body-file pr-body.md)
+            PR_NUM="${URL##*/}"
+            echo "Created PR #$PR_NUM"
+          fi
+
+          # Enable native GitHub Auto-Merge unless the PR has the `hold` label.
+          HAS_HOLD=$(gh pr view "$PR_NUM" --json labels --jq '[.labels[].name] | index("hold") != null')
+          if [ "$HAS_HOLD" = "true" ]; then
+            echo "PR #$PR_NUM has label 'hold' — skipping auto-merge."
+          else
+            gh pr merge "$PR_NUM" --auto --merge || echo "Auto-merge could not be enabled (verify 'Allow auto-merge' in repo settings)."
+          fi

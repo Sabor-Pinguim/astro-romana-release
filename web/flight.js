@@ -912,9 +912,13 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
         soloSeat = null; // the next cockpit opens on the seat of whoever acts
         return;
       }
+      const f = window.ASTRO_SIM?.flight;
+      if (f?.cutscene) {
+        lastT = now;
+        return;
+      }
       const dt = Math.min((now - lastT) / 1000, 0.05);
       lastT = now;
-      const f = window.ASTRO_SIM?.flight;
       let sx = 0, sy = 0; // camera shake
       if (viewCrew() !== seatCrew) applySeat(); // the next task, or a room seat that arrived after the cockpit opened
       if (lowerScreens.length && now - lowerDrawnAt > (reducedMotion ? 1000 : 100)) drawLowerScreens(now, f);
