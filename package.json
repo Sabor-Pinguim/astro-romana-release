@@ -1,6 +1,6 @@
 {
   "name": "astro-romana-tools",
-  "version": "1.12.13",
+  "version": "1.13.0",
   "private": true,
   "description": "Tooling for the astro-romana game: procedural low-poly avatar, rocket-part, planet and Mars terrain generators, data-driven audio generator and their validators.",
   "type": "module",
@@ -23,6 +23,10 @@
     "lint": "eslint .",
     "check:imports": "node tools/check-imports.mjs",
     "check": "npm run lint && npm run check:imports && npm run version:check && npm run i18n:check",
+    "test:experiments": "node tools/web/check-experiments.mjs --seeds 150",
+    "test:assets": "npm run models:validate && npm run audio:validate && npm run terrain:validate",
+    "test:prod-bundle": "node tools/web/verify-prod-bundle.mjs",
+    "test:security": "npm --prefix multiplayer audit --omit=dev --audit-level=high",
     "i18n:check": "node tools/web/check-i18n.mjs",
     "i18n:audit": "node tools/web/i18n-audit.mjs",
     "prepare": "node tools/version.mjs --install-hook",

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 concurrency:
@@ -82,16 +82,26 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${title}\n`);
           '
 
-      - name: Create or update PR (dev -> main)
+      - name: Create or update PR (dev -> main) and enable auto-merge
         if: steps.ahead.outputs.count != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TITLE="${{ steps.meta.outputs.title }}"
-          EXISTING=$(gh pr list --base main --head dev --state open --json number --jq '.[0].number // empty')
-          if [ -n "$EXISTING" ]; then
-            gh pr edit "$EXISTING" --title "$TITLE" --body-file pr-body.md
-            echo "Updated PR #$EXISTING"
+          PR_NUM=$(gh pr list --base main --head dev --state open --json number --jq '.[0].number // empty')
+          if [ -n "$PR_NUM" ]; then
+            gh pr edit "$PR_NUM" --title "$TITLE" --body-file pr-body.md
+            echo "Updated PR #$PR_NUM"
           else
-            gh pr create --base main --head dev --title "$TITLE" --body-file pr-body.md
+            URL=$(gh pr create --base main --head dev --title "$TITLE" --body-file pr-body.md)
+            PR_NUM="${URL##*/}"
+            echo "Created PR #$PR_NUM"
+          fi
+
+          # Enable native GitHub Auto-Merge unless the PR has the `hold` label.
+          HAS_HOLD=$(gh pr view "$PR_NUM" --json labels --jq '[.labels[].name] | index("hold") != null')
+          if [ "$HAS_HOLD" = "true" ]; then
+            echo "PR #$PR_NUM has label 'hold' — skipping auto-merge."
+          else
+            gh pr merge "$PR_NUM" --auto --merge || echo "Auto-merge could not be enabled (verify 'Allow auto-merge' in repo settings)."
           fi

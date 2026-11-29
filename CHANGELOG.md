@@ -11,6 +11,14 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.0] - 2026-11-29
+
+### Added
+- **Multi-layer parallel CI pipeline (`.github/workflows/ci.yml`, `package.json`):** Split CI into 5 parallel jobs (`static-and-experiments`, `assets-and-security`, `server-tests`, `e2e-smoke`, `prod-bundle-verify`) converging into the single `checks` gate, covering all 21 minigame generators/solvers (`test:experiments`), 3D/audio/terrain manifest validation (`test:assets`), production dependency auditing (`test:security`), responsive mobile audit (`web:audit:mobile`), and production bundle verification.
+- **Production bundle verifier (`tools/web/verify-prod-bundle.mjs`):** Assembles the exact Dev-Mode-stripped production package in a temp directory, verifies `web/dev.js` removal and all 91 local asset references in `index.html`, and checks clean browser boot with zero HTTP ≥ 400 responses or console errors.
+- **Native GitHub Auto-Merge with `hold` brake (`.github/workflows/promote-pr.yml`):** Automatically enables `gh pr merge --auto --merge` on the `dev → main` promotion PR unless the PR carries the `hold` label.
+- **Dependency security & PR governance (`.github/dependabot.yml`, `.github/pull_request_template.md`):** Added weekly Dependabot security checks targeting `dev` (root npm, `multiplayer/` npm, and GitHub Actions) and a standard PR checklist template.
+
 ## [1.12.13] - 2026-11-29
 
 ### Changed

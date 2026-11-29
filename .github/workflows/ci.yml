@@ -1,6 +1,10 @@
-# Every push to main or dev and every pull request: the same checks as `npm run check`, the room server tests and the
-# smoke test (a mission end to end in headless Chrome). AUDITORIA.md REPO-01: three bugs that broke every mission
-# reached main in one commit because nothing ran. The VM still pulls main on its own; a red run here is the alarm.
+# Parallel multi-layer CI pipeline for Astro Romana.
+# Five independent jobs run in parallel and converge into the single `checks` gate required by the main ruleset:
+#   1. static-and-experiments : eslint, imports, version, i18n, and 21 minigame generator/solver suites
+#   2. assets-and-security    : GLB/WAV/terrain manifest validation + production dependency audit
+#   3. server-tests           : multiplayer room server test suite
+#   4. e2e-smoke              : full headless mission smoke test + responsive mobile audit
+#   5. prod-bundle-verify     : production artifact assembly (Dev Mode stripped) + zero-404 boot check
 name: CI
 
 on:
@@ -16,9 +20,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  static-and-experiments:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Lint for common bugs
+        run: npm run lint
+      - name: Validate relative tool imports
+        run: npm run check:imports
+      - name: Check version consistency
+        run: npm run version:check
+      - name: Check i18n keys (en / pt / es)
+        run: npm run i18n:check
+      - name: Validate all 21 experiment minigames (generators, solvers, bots, draw)
+        run: npm run test:experiments
+
+  assets-and-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -29,15 +55,80 @@ jobs:
             package-lock.json
             multiplayer/package-lock.json
       - run: npm ci
-      - name: Lint for common bugs
-        run: npm run lint
-      - run: npm run check:imports
-      - run: npm run version:check
-      - run: npm run i18n:check
+      - name: Validate 3D models, audio and Mars terrain manifests
+        run: npm run test:assets
+      - name: Security audit (production dependencies)
+        run: npm run test:security
+
+  server-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: multiplayer/package-lock.json
       - name: Room server tests
         working-directory: multiplayer
         run: npm ci && npm test
-      - name: Smoke test (menu → launch pad → cockpit → surface → results, no errors)
+
+  e2e-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Smoke test (menu -> launch pad -> cockpit -> surface -> results)
         run: npm run web:smoke
         env:
-          CHROME_BIN: /usr/bin/google-chrome # preinstalled on GitHub's Ubuntu runners
+          CHROME_BIN: /usr/bin/google-chrome
+      - name: Responsive mobile & desktop layout audit (6 viewports)
+        run: npm run web:audit:mobile
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+
+  prod-bundle-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Verify production bundle (Dev Mode stripped + zero 404 / console errors)
+        run: npm run test:prod-bundle
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+
+  # Single required status check gate for the main branch ruleset.
+  checks:
+    if: always()
+    needs:
+      - static-and-experiments
+      - assets-and-security
+      - server-tests
+      - e2e-smoke
+      - prod-bundle-verify
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all CI jobs succeeded
+        run: |
+          RESULTS="${{ needs.static-and-experiments.result }} ${{ needs.assets-and-security.result }} ${{ needs.server-tests.result }} ${{ needs.e2e-smoke.result }} ${{ needs.prod-bundle-verify.result }}"
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "CI gate failed: one or more jobs did not succeed."
+              exit 1
+            fi
+          done
+          echo "All CI gates passed."
