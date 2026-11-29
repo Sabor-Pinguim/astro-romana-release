@@ -11,6 +11,16 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.7] - 2026-11-29
+
+### Fixed
+- **Cutscene stepper alignment (`web/minigames.css`):** Set `.cutscene-stepper` to 4 equal centered columns (`repeat(4, minmax(0, 1fr))`) so the 4 cutscene phases span cleanly across the top of the screen instead of leaving an empty 5th column on the right.
+
+## [1.13.6] - 2026-11-29
+
+### Fixed
+- **Automatic GitHub Releases after auto-merge (`.github/workflows/release.yml`):** Added a `workflow_run` trigger on `Deploy site to GitHub Pages` (checking out `main` with `concurrency` guard and tag-existence check) so releases publish automatically even when `dev → main` is auto-merged by `GITHUB_TOKEN`.
+
 ## [1.13.5] - 2026-11-29
 
 ### Added
