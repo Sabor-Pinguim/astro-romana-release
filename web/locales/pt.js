@@ -886,6 +886,7 @@
           helenaDockDesc_touch: 'Alinhe a escotilha com a porta giratória da estação no monitor central. Toque/arraste no monitor ou manches 3D, ou use os botões na tela. Cada movimento gasta combustível.',
           dockForwardBtn: '▲ Aproximar<kbd>W · E</kbd>',
           dockBackBtn: '▼ Frear<kbd>S · Q</kbd>',
+          resetBreakerBtn: 'Lucas · Rearmar disjuntor',
           edlDeployBtn: 'Abrir Paraquedas EDL',
           edlDeployedBtn: 'Paraquedas EDL Aberto ✓',
           dockFuelLabel: 'Combustível de acoplagem',

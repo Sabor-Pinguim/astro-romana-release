@@ -2441,8 +2441,7 @@
     function pickEmergencyStep(d) {
       if (!LV().penalties) return null; // Easy mode: the cockpit steps use automatic sequences.
       if (!d.ready || d.overweight || !state.rocket.booster.fins) return 0; // Liftoff manual
-      if (d.powerDeficit) return 1; // Cabin/cruise manual
-      if (!d.marsOk || d.refuelTarget > 65) return 2; // Orbital refuel manual
+      if (d.powerDeficit || !d.marsOk || d.refuelTarget > 65) return 2; // Unified orbital docking (+ Lucas breakers on power deficit)
       if (!d.hasTrn && !d.hasLoftid) return 3; // Landing manual without either landing aid
       return null;
     }
@@ -2887,6 +2886,8 @@
         flight.refuelDone = 0;
         if (flight.emergencyStep === 2) {
           flight.portDock = { x: .45, y: -.3, z: PORT_DOCK.zStart, fuel: 100, status: 'approach' };
+          flight.breakers = [Boolean(flight.design?.powerDeficit), false, false];
+          flight.sparksUntil = flight.design?.powerDeficit ? performance.now() + 2800 : 0;
           flight.orbitalEmergency = {
             stage: ['controls', 'spectator'].includes(flight.orbitalPreview) ? 'control' : 'approach', elapsed: 0,
             reason: flight.design.marsOk ? 'highDemand' : 'shortfall',
@@ -3519,6 +3520,7 @@
             <button class="button primary" type="button" data-hold="forward" ${dockActive ? '' : 'disabled'}>${t('cockpit.cards.dockForwardBtn')}</button>
             <button class="button secondary" type="button" data-hold="back" ${dockActive ? '' : 'disabled'}>${t('cockpit.cards.dockBackBtn')}</button>
           </div>
+          ${flight.breakers.some(Boolean) ? `<button class="button amber" type="button" data-act="breaker">${t('cockpit.cards.resetBreakerBtn')}</button>` : ''}
           <p>${flight.portDock?.status === 'failed' ? t('cockpit.cards.dockFailedMsg') : flight.portDock?.status === 'success' ? t('cockpit.cards.dockSuccessMsg') : t('cockpit.cards.dockHelpMsg', { dist: U.distanceM(PORT_DOCK.zLatch, 2) })}</p>`;
       } else if (flight.step === 2) {
         const g = flight.docking, aligned = g ? Math.round(g.share() * 100) : 0;
@@ -3592,11 +3594,16 @@
         const idx = btn.dataset.idx !== undefined ? Number(btn.dataset.idx) : undefined;
         handleCockpitAction(btn.dataset.act, idx);
       }));
-      // In a room, the crew member who flies this step has the controls; the others watch.
+      // In a room, the crew member who flies this step has the controls; the others watch (except Lucas resetting a tripped breaker).
       const seats = stepCrew();
+      if (net.mode !== 'solo') {
+        $$('[data-act]', box).forEach(b => { if (!canAct(crewFor(b.dataset.act))) b.disabled = true; });
+      }
       if (net.mode !== 'solo' && !canAct(seats)) {
-        $$('[data-act],[data-hold]', box).forEach(b => { b.disabled = true; });
-        box.insertAdjacentHTML('beforeend', `<p class="mp-watch">${t('cockpit.cards.watchCrew', { names: crewNames(seats), verb: seats.length > 1 ? t('cockpit.cards.flyPlural') : t('cockpit.cards.flySingular') })}</p>`);
+        $$('[data-hold]', box).forEach(b => { b.disabled = true; });
+        if (!canAct(ACTION_CREW.breaker) || !flight.breakers.some(Boolean)) {
+          box.insertAdjacentHTML('beforeend', `<p class="mp-watch">${t('cockpit.cards.watchCrew', { names: crewNames(seats), verb: seats.length > 1 ? t('cockpit.cards.flyPlural') : t('cockpit.cards.flySingular') })}</p>`);
+        }
       }
       updateCockpitHUD();
       syncFlight(true);

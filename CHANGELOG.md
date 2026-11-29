@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.11] - 2026-11-29
+
+### Changed
+- **Unified Orbital Docking step & Lucas breaker interaction (`index.html`, `web/app.js`, `web/locales/{en,pt,es}.js`):** Removed the duplicate Cabin Docking step from the flight and cutscene steppers (now `01 Liftoff & Max-Q → 02 Orbital docking → 03 Mars orbit → 04 Mars landing`), routed power-deficit emergencies into the unified Orbital Docking alert-and-control sequence, and added a Lucas breaker-reset action button (also usable by Lucas in multiplayer while Helena flies).
+
 ## [1.12.10] - 2026-11-29
 
 ### Fixed
