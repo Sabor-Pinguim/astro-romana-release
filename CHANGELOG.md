@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.12] - 2026-11-29
+
+### Added
+- **Automated `dev → main` PR workflow (`.github/workflows/promote-pr.yml`):** Automatically creates or updates a promotion Pull Request from `dev` to `main` on every push to `dev`, populated with the `CHANGELOG.md` entries and commit log since `main`.
+
 ## [1.12.11] - 2026-11-29
 
 ### Changed
