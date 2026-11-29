@@ -36,9 +36,9 @@
   // density wobble inside a pass; look: seconds of corridor forecast shown ahead; stars: share of the best braking
   // of this layout for 1, 2 and 3 stars (the first one is also the goal).
   const LEVELS = {
-    easy: { passes: 4, ratio: 2.7, wobble: [0.22, 0.22], look: 2.0, mods: 0, stars: [0.5, 0.72, 0.86] },
-    normal: { passes: 5, ratio: 2.2, wobble: [0.32, 0.28], look: 1.5, mods: 1, stars: [0.6, 0.76, 0.88] },
-    hard: { passes: 6, ratio: 1.8, wobble: [0.42, 0.32], look: 1.0, mods: [1, 2], stars: [0.65, 0.8, 0.9] },
+    easy: { passes: 3, ratio: 3.2, wobble: [0.14, 0.16], look: 2.4, mods: 0, stars: [0.38, 0.5, 0.7] },
+    normal: { passes: 4, ratio: 2.7, wobble: [0.22, 0.22], look: 2.0, mods: 1, stars: [0.45, 0.6, 0.8] },
+    hard: { passes: 5, ratio: 2.2, wobble: [0.32, 0.28], look: 1.5, mods: [1, 2], stars: [0.58, 0.74, 0.87] },
   };
   // Modifiers with a real basis:
   //   dustStorm    global dust storms (mars-experiments.md §1 "Dust"; the 2018 storm ended Opportunity): the air
@@ -130,21 +130,23 @@
   function mount(host) {
     const { P, layout: L, ui, t } = host;
     const U = () => host.U;
-    const best = solve(L, P).dv;
+    const bestInfo = solve(L, P), best = bestInfo.dv;
     const goal = best * P.stars[0];
     const width = SCALE_KM * log(P.ratio);
+    const idealQ = P.stars[1]; // braking rate where the corridor turns green (2★–3★ band)
+    const idealW = SCALE_KM * log(1 / idealQ);
     const css = (name, fb) => (getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb);
     const C = {
       viewport: css('--bg-viewport', '#17183B'), void: css('--bg-void', '#11071F'), amber: css('--solar-amber', '#F59E0B'),
       cream: css('--starlight-cream', '#FCE8A6'), amethyst: css('--amethyst', '#9B5DE5'), safe: css('--safe', '#7EDAC2'),
       coral: css('--coral-hover', '#EE7B57'), orange: css('--mars-orange', '#E04F26'), crimson: css('--crimson-alert', '#8F241E'),
       muted: css('--muted', '#B9B0CE'), heading: css('--heading', 'sans-serif'),
-      corridor: '#1e6357', heatZone: '#3a1220', limb: ['#7a2c1a', '#a43a20'],
+      corridor: '#1e6357', weakZone: '#4a3410', heatZone: '#3a1220', limb: ['#7a2c1a', '#a43a20'],
       layers: [[124, '#1b1a42'], [118, '#201b47'], [112, '#251c4a'], [106, '#2b1e4c'], [100, '#311f4c']],
     };
     const stars = Array.from({ length: 14 }, () => [host.R.float(0, 1), host.R.float(0, 0.22)]);
 
-    let T = 0, alt = L.startKm, heat = 0, integrity = 100, dv = 0, overheats = 0, peakHeat = 0;
+    let T = 0, alt = L.startKm, heat = 0, integrity = 100, dv = 0, overheats = 0, peakHeat = 0, enteredIdeal = false;
     let keyUp = false, keyDown = false, dragKm = null, lastPass = -2, q = 0, stormTold = false, wasLocked = false, msgUntil = 0;
     const say = (text, hold = 2.2) => { host.status(text); msgUntil = T + hold; }; // event lines stay up a moment
     const trail = [];
@@ -152,14 +154,6 @@
     const readout = ui.readout(['alt', 'pass', 'dv']);
     // Taller view on narrow (portrait) screens; ≤ 0.46 elsewhere so it fits 412 px tall landscape phones.
     const cv = ui.canvas(window.matchMedia?.('(max-width: 640px)').matches ? 0.64 : 0.46, 'ho1-view');
-    const labels = ui.el('div', 'mg-gauge-labels');
-    const gauge = ui.el('div', 'mg-gauge');
-    const G = [-1.9, 0.9]; // ln q shown by the heat × braking bar
-    const pct = v => ((clamp(v, G[0], G[1]) - G[0]) / (G[1] - G[0])) * 100;
-    const zone = (cls, a, b) => { const z = ui.el('div', `mg-gauge-zone ${cls}`); z.style.left = `${pct(a)}%`; z.style.width = `${pct(b) - pct(a)}%`; gauge.append(z); return z; };
-    const zCold = zone('is-cold', G[0], -log(P.ratio)), zGood = zone('is-good', -log(P.ratio), 0), zHot = zone('is-hot', 0, G[1]);
-    const needle = ui.el('div', 'mg-needle');
-    gauge.append(needle);
     const meters = ui.el('div', 'mg-meters');
     const mDv = ui.meter(''), mHeat = ui.meter(''), mInt = ui.meter('');
     meters.append(mDv.node, mHeat.node, mInt.node);
@@ -168,7 +162,7 @@
     const holdUp = ui.hold(climb, () => {}), holdDown = ui.hold(dive, () => {});
     const controls = ui.el('div', 'mg-controls');
     controls.append(climb, dive);
-    host.body.append(readout.node, cv.node, labels, gauge, meters, controls);
+    host.body.append(readout.node, cv.node, meters, controls);
 
     host.onKey((e, down) => {
       if (['ArrowUp', 'KeyW'].includes(e.code)) { keyUp = down; climb.classList.toggle('is-held', down || holdUp.on); return true; }
@@ -189,8 +183,6 @@
     const nextPass = time => L.passes.findIndex(ps => ps.start > time);
 
     function labelsText() {
-      labels.replaceChildren(ui.el('span', '', t('zoneShallow')), ui.el('span', '', t('zoneCorridor')), ui.el('span', '', t('zoneDeep')));
-      zCold.textContent = t('tagCold'); zGood.textContent = t('tagGood'); zHot.textContent = t('tagHot');
       climb.textContent = t('climbBtn'); dive.textContent = t('diveBtn');
       mDv.label(t('dvLabel', { goal: U().velocityMs(goal, 1) }));
     }
@@ -201,16 +193,19 @@
       const k = i >= 0 ? i : nextPass(T), n = L.passes.length;
       readout.set('pass', i >= 0 ? t('passReadout', { k: i + 1, n }) : k >= 0 ? t('coastReadout', { k: k + 1, n }) : t('doneReadout', { n }), ps?.locked ? 'danger' : '');
       readout.set('dv', t('dvReadout', { dv: U().velocityMs(dv, 1), goal: U().velocityMs(goal, 1) }), dv >= goal ? 'good' : '');
-      const lnq = log(max(1e-3, q));
-      needle.hidden = i < 0;
-      needle.style.left = `${pct(lnq).toFixed(2)}%`;
-      needle.className = `mg-needle${lnq > 0 ? ' is-hot' : lnq >= -log(P.ratio) ? ' is-good' : ' is-cold'}`;
       mDv.set(dv / max(0.01, goal), dv >= goal ? '' : 'info');
       mHeat.set(heat / 100, heat > HEAT_STAR ? 'danger' : heat > 40 ? 'warn' : '');
       mHeat.label(t('heatLabel', { pct: Math.round(heat) }));
+      let remBest = 0;
+      for (let idx = 0; idx < L.passes.length; idx++) {
+        const p = L.passes[idx];
+        if (T <= p.start) remBest += bestInfo.passes[idx];
+        else if (T < p.start + p.dur) remBest += bestInfo.passes[idx] * ((p.start + p.dur - T) / p.dur);
+      }
+      const projScore = min(1, (dv + remBest) / max(0.01, best));
       const heatPen = overheats > 0 ? overheats : peakHeat > HEAT_STAR ? 1 : 0;
-      const heatFills = heatPen >= 2 ? [1, 0, 0] : heatPen === 1 ? [1, 1, 0] : [1, 1, clamp((HEAT_STAR - peakHeat) / HEAT_STAR, 0.05, 1)];
-      host.starGauge(heatFills, host.tc('gauge.heat'));
+      const heatMargin = overheats > 0 ? (100 - heat) / 100 : peakHeat > HEAT_STAR ? 1 : (HEAT_STAR - peakHeat) / HEAT_STAR;
+      host.starGauge(MG.lib.starFills(projScore, P.stars, { penalty: heatPen, penaltyMargin: heatMargin }));
       mInt.set(integrity / 100, integrity <= 50 ? 'danger' : '');
       mInt.label(t('integrityLabel', { pct: Math.round(integrity) }));
       if (status) host.status(status);
@@ -242,7 +237,8 @@
       for (let s = 8; s >= 0; s--) { const x = (w * s) / 8, u = (s - 4) / 4; ctx.lineTo(x, limbY + 4 + u * u * h * 0.04); }
       ctx.fill();
 
-      // Corridor of each pass inside the forecast window: heat zone under the floor, green band above it.
+      // Corridor of each pass inside the forecast window: heat zone under the floor, green ideal band above it,
+      // and an amber weak-braking band above that so "stay in the green" visually matches high braking.
       L.passes.forEach((ps, i) => {
         const a = max(T - back, ps.start), b = min(T + ahead, tLook, ps.start + ps.dur);
         if (b <= a) return;
@@ -252,14 +248,27 @@
         ctx.beginPath(); ctx.moveTo(pts[0][0], limbY);
         for (const [x, km] of pts) ctx.lineTo(x, yOf(km));
         ctx.lineTo(pts[pts.length - 1][0], limbY); ctx.fill();
+        ctx.fillStyle = C.weakZone;
+        ctx.beginPath();
+        pts.forEach(([x, km], n) => (n ? ctx.lineTo(x, yOf(km + idealW)) : ctx.moveTo(x, yOf(km + idealW))));
+        for (let n = pts.length - 1; n >= 0; n--) ctx.lineTo(pts[n][0], yOf(pts[n][1] + width));
+        ctx.fill();
         ctx.fillStyle = C.corridor;
         ctx.beginPath();
         pts.forEach(([x, km], n) => (n ? ctx.lineTo(x, yOf(km)) : ctx.moveTo(x, yOf(km))));
-        for (let n = pts.length - 1; n >= 0; n--) ctx.lineTo(pts[n][0], yOf(pts[n][1] + width));
+        for (let n = pts.length - 1; n >= 0; n--) ctx.lineTo(pts[n][0], yOf(pts[n][1] + idealW));
         ctx.fill();
+        if (!enteredIdeal) {
+          ctx.fillStyle = C.safe;
+          ctx.globalAlpha = host.reduced ? 0.35 : 0.45 * (0.5 + 0.5 * sin(T * TAU * 2.2));
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
         ctx.lineWidth = 2; ctx.strokeStyle = C.coral;
         ctx.beginPath(); pts.forEach(([x, km], n) => (n ? ctx.lineTo(x, yOf(km)) : ctx.moveTo(x, yOf(km)))); ctx.stroke();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = C.safe;
+        ctx.lineWidth = !enteredIdeal ? 2.2 : 1.5; ctx.strokeStyle = C.safe;
+        ctx.beginPath(); pts.forEach(([x, km], n) => (n ? ctx.lineTo(x, yOf(km + idealW)) : ctx.moveTo(x, yOf(km + idealW)))); ctx.stroke();
+        ctx.lineWidth = 1; ctx.strokeStyle = C.amber;
         ctx.beginPath(); pts.forEach(([x, km], n) => (n ? ctx.lineTo(x, yOf(km + width)) : ctx.moveTo(x, yOf(km + width)))); ctx.stroke();
         if (ps.locked) {
           ctx.fillStyle = C.coral; ctx.font = `700 10px ${C.heading}`; ctx.textAlign = 'left';
@@ -356,6 +365,7 @@
       let status = '';
       if (ps) {
         q = qAt(lnDens(L, i, T - ps.start), alt);
+        if (!enteredIdeal && q >= idealQ && q <= 1) enteredIdeal = true;
         dv += DV_RATE * q * dt;
         heat = max(0, heat + (HEAT_GAIN * max(0, q - 1) - COOL_PASS) * dt);
         if (!locked && T >= msgUntil) status = q > 1 ? t('statusDeep') : q >= 1 / P.ratio ? t('statusGood') : t('statusShallow');
