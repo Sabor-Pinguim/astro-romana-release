@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.3] - 2026-11-29
+
+### Fixed
+- **Smoke test cutscene timer assertion (`tools/web/mobile-audit.mjs`):** Replaced the fixed `1250ms` delay with `waitFor` polling (10s timeout) so the cutscene stepper countdown assertion handles slower software WebGL (SwiftShader) frame rates on CI without false negatives.
+
 ## [1.13.2] - 2026-11-29
 
 ### Fixed
