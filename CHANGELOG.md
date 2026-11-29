@@ -11,6 +11,14 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.1] - 2026-11-29
+
+### Fixed
+- **Production bundle & 21-minigame DOM test (`tools/web/verify-prod-bundle.mjs`):** Fixed `startStaticServer` / `launchBrowser` CDP integration, replaced fixed delay with readiness polling, and added a live DOM mount check across all 21 minigames to catch `mount()` / `starGauge()` runtime errors.
+
+### Changed
+- **Higher-signal CI tests (`tools/web/mobile-audit.mjs`, `.github/workflows/ci.yml`):** Added `--fail-on-errors` to fail CI on any JS/console error or horizontal overflow across all 6 viewports, added a cutscene stepper countdown assertion to `--smoke`, and gated heavy GLB/WAV/terrain validators to run only when `assets/` or generator tools change.
+
 ## [1.13.0] - 2026-11-29
 
 ### Added
