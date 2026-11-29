@@ -178,6 +178,7 @@
 /* Mars orbit stage in the cockpit (web/app.js, renderOrbitCard; docs/experiments-implementation.md §4.5).
    The flight stepper gains a fifth item, "Mars orbit", between orbital docking and the landing. */
 .flight-stepper,#cockpit .flight-stepper{grid-template-columns:repeat(5,minmax(0,1fr))}
+.flight-stepper.cutscene-stepper,#cockpit .cutscene-stepper{grid-template-columns:repeat(4,minmax(0,1fr));justify-content:center}
 .orbit-exp-list{display:grid;gap:5px}
 .orbit-exp{--crew:var(--amethyst);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:.5rem .7rem .4rem;background:linear-gradient(112deg,var(--f3) 0 24%,var(--f2) 24%);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);box-shadow:inset 3px 0 0 var(--crew)}
 .orbit-exp-name{display:grid;gap:2px;min-width:0}
