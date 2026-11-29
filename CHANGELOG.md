@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.2] - 2026-11-29
+
+### Fixed
+- **CI headless Chrome startup (`tools/web/lib/browser.mjs`):** Added `--disable-dev-shm-usage`, muted DBus session lookups on CI (`DBUS_SESSION_BUS_ADDRESS=/dev/null`), increased the DevTools startup timeout to 45s on CI, and added an automatic cold-start retry to prevent flaky `e2e-smoke` timeouts on Linux runners.
+
 ## [1.13.1] - 2026-11-29
 
 ### Fixed
