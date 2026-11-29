@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.12.10] - 2026-11-29
+
+### Fixed
+- **Continuous orbital docking countdown (`web/app.js`):** Combined the `refuel` and `mars` arrival cutscenes into a single continuous countdown on step `03` (`Acoplagem Orbital`) instead of resetting and counting down twice.
+
 ## [1.12.9] - 2026-11-29
 
 ### Fixed
