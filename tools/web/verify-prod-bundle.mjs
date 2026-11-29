@@ -3,9 +3,9 @@
 //   1. Copies the production file set into a temp directory and strips `web/dev.js` + its <script> tag.
 //   2. Static checks (< 200 ms, pure Node): asserts `web/dev.js` is absent, `index.html` has no dev.js ref,
 //      and every local <script src> / <link href> in `index.html` resolves inside the bundle.
-//   3. Optional browser boot check (enabled unless --static-only): serves the bundle on localhost,
-//      opens it in headless Chrome (preinstalled on CI runners) and fails on any HTTP >= 400, console error,
-//      page exception, or exposed `window.ASTRO_DEV`.
+//   3. Browser boot + 21-minigame DOM mount check (enabled unless --static-only): serves the bundle on localhost,
+//      opens it in headless Chrome/Edge and fails on any HTTP >= 400, console error, page exception,
+//      exposed `window.ASTRO_DEV`, or minigame `mount()` failure.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -25,10 +25,10 @@ async function exists(p) {
 
 async function main() {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'astro-prod-bundle-'));
-  let browser, server;
+  const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'astro-prod-profile-'));
+  let proc = null, server = null, cdp = null;
   try {
     console.log('Production bundle assembly');
-    // Mirror site-artifact.yml / release.yml production copy
     for (const name of ['index.html', 'manifest.webmanifest', 'index.models.js']) {
       await fs.copyFile(path.join(ROOT, name), path.join(tmpDir, name));
     }
@@ -57,7 +57,6 @@ async function main() {
     if (/web\/dev\.js/.test(prodHtml)) bad('index.html still references web/dev.js');
     else ok('index.html has no web/dev.js reference');
 
-    // Verify all local script/stylesheet/icon paths referenced in index.html resolve inside the bundle
     const refs = [...prodHtml.matchAll(/\b(?:src|href)="([^"]+)"/g)]
       .map(m => m[1])
       .filter(u => u && !/^(https?:|data:|#|mailto:)/i.test(u));
@@ -73,21 +72,29 @@ async function main() {
     if (!missingRefs) ok(`all ${refs.length} local asset references in index.html resolve`);
 
     if (!staticOnly) {
-      console.log('Browser boot check');
+      console.log('Browser boot & 21-minigame DOM mount check');
       const exe = findBrowser();
       if (!exe) {
         bad('no Chromium/Edge binary found (pass --static-only to skip browser check)');
       } else {
-        server = await startStaticServer(tmpDir);
-        browser = await launchBrowser(exe, { width: 1280, height: 800 });
-        const cdp = await connectCDP(browser.wsUrl);
+        const started = await startStaticServer(tmpDir);
+        server = started.server;
+        const baseUrl = started.baseUrl;
+        const launched = await launchBrowser(exe, profileDir);
+        proc = launched.proc;
+        cdp = await connectCDP(launched.wsUrl);
+
+        const { browserContextId } = await cdp.send('Target.createBrowserContext');
+        const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
+        const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+
         const consoleErrors = [];
         const pageErrors = [];
         const failedRequests = [];
 
-        await cdp.send('Page.enable');
-        await cdp.send('Runtime.enable');
-        await cdp.send('Network.enable');
+        await cdp.send('Page.enable', {}, sessionId);
+        await cdp.send('Runtime.enable', {}, sessionId);
+        await cdp.send('Network.enable', {}, sessionId);
 
         cdp.on('Runtime.consoleAPICalled', ev => {
           if (ev.type === 'error') {
@@ -95,16 +102,24 @@ async function main() {
           }
         });
         cdp.on('Runtime.exceptionThrown', ev => {
-          pageErrors.push(ev.exceptionDetails?.text || 'Uncaught exception');
+          pageErrors.push(ev.exceptionDetails?.exception?.description || ev.exceptionDetails?.text || 'Uncaught exception');
         });
         cdp.on('Network.responseReceived', ev => {
-          if (ev.response.status >= 400 && ev.response.url.startsWith(server.url)) {
+          if (ev.response.status >= 400 && ev.response.url.startsWith(baseUrl)) {
             failedRequests.push(`${ev.response.status} ${ev.response.url}`);
           }
         });
 
-        await cdp.send('Page.navigate', { url: `${server.url}/index.html` });
-        await delay(2200);
+        await cdp.send('Page.navigate', { url: `${baseUrl}/index.html` }, sessionId);
+        const deadline = Date.now() + 15000;
+        while (Date.now() < deadline) {
+          const ready = await cdp.send('Runtime.evaluate', {
+            expression: 'Boolean(window.ASTRO && window.ASTRO_EXPERIMENTS && window.ASTRO_MINIGAMES)',
+            returnByValue: true,
+          }, sessionId);
+          if (ready.result?.value) break;
+          await delay(150);
+        }
 
         const check = await cdp.send('Runtime.evaluate', {
           expression: `JSON.stringify({
@@ -114,7 +129,7 @@ async function main() {
             menuActive: Boolean(document.querySelector('#menu.screen.active')),
           })`,
           returnByValue: true,
-        });
+        }, sessionId);
         const state = JSON.parse(check.result.value);
 
         if (state.hasAstro && state.menuActive) ok('production game boots cleanly to menu');
@@ -123,19 +138,52 @@ async function main() {
         if (!state.hasDevGlobal && !state.devBtnVisible) ok('no Dev Mode runtime or button present');
         else bad(`Dev Mode leaked into production boot: ${JSON.stringify(state)}`);
 
+        // Mount every registered minigame into a live DOM container to catch mount() / starGauge() runtime bugs.
+        const mgCheck = await cdp.send('Runtime.evaluate', {
+          expression: `(() => {
+            const EXP = window.ASTRO_EXPERIMENTS, MG = window.ASTRO_MINIGAMES;
+            if (!EXP || !MG) return JSON.stringify({ error: 'ASTRO_EXPERIMENTS or ASTRO_MINIGAMES missing' });
+            const stage = document.createElement('div');
+            stage.style.cssText = 'position:fixed;left:0;top:0;width:520px;height:600px;opacity:0;pointer-events:none';
+            document.body.appendChild(stage);
+            const failed = [];
+            let mounted = 0;
+            for (const e of EXP.list) {
+              try {
+                const ctrl = MG.open(e.id, { root: stage, seed: 42, level: 'normal', attempt: 1 });
+                if (!stage.querySelector('.mg')) failed.push(e.id + ': no .mg rendered');
+                ctrl.stop();
+                mounted++;
+              } catch (err) {
+                failed.push(e.id + ': ' + (err?.message || String(err)));
+              }
+            }
+            stage.remove();
+            return JSON.stringify({ mounted, total: EXP.list.length, failed });
+          })()`,
+          returnByValue: true,
+        }, sessionId);
+        const mgRes = JSON.parse(mgCheck.result.value);
+        if (mgRes.error) bad(mgRes.error);
+        else if (mgRes.failed?.length) mgRes.failed.forEach(f => bad(`minigame mount failed: ${f}`));
+        else ok(`all ${mgRes.mounted}/${mgRes.total} minigames mounted and stopped cleanly in DOM`);
+
         if (!failedRequests.length) ok('zero HTTP >= 400 responses on local assets');
         else failedRequests.forEach(r => bad(`failed request: ${r}`));
 
         if (!consoleErrors.length && !pageErrors.length) ok('zero console errors or page exceptions');
         else [...consoleErrors, ...pageErrors].forEach(e => bad(`runtime error: ${e}`));
 
-        await cdp.close();
+        await cdp.send('Target.closeTarget', { targetId });
+        await cdp.send('Target.disposeBrowserContext', { browserContextId });
       }
     }
   } finally {
-    if (browser) await browser.close().catch(() => {});
-    if (server) await server.close().catch(() => {});
+    if (cdp) cdp.close();
+    if (proc) proc.kill();
+    if (server) server.close();
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(profileDir, { recursive: true, force: true }).catch(() => {});
   }
 
   if (failures) {

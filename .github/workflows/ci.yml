@@ -47,6 +47,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -54,8 +56,21 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             multiplayer/package-lock.json
-      - run: npm ci
+      - name: Check if 3D/audio/terrain assets changed
+        id: changed
+        run: |
+          BASE=$([ "${{ github.event_name }}" = "pull_request" ] && echo "origin/${{ github.base_ref }}" || echo "HEAD~1")
+          if [ "${{ github.event_name }}" = "pull_request" ]; then git fetch origin "${{ github.base_ref }}" --depth=1; fi
+          if git diff --name-only "$BASE" HEAD -- assets/ tools/modeling/ tools/audio/ tools/terrain/ | grep -q .; then
+            echo "assets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "assets=false" >> "$GITHUB_OUTPUT"
+            echo "No asset changes detected — skipping heavy GLB/WAV/terrain validators."
+          fi
+      - if: steps.changed.outputs.assets == 'true'
+        run: npm ci
       - name: Validate 3D models, audio and Mars terrain manifests
+        if: steps.changed.outputs.assets == 'true'
         run: npm run test:assets
       - name: Security audit (production dependencies)
         run: npm run test:security
@@ -89,8 +104,8 @@ jobs:
         run: npm run web:smoke
         env:
           CHROME_BIN: /usr/bin/google-chrome
-      - name: Responsive mobile & desktop layout audit (6 viewports)
-        run: npm run web:audit:mobile
+      - name: Responsive mobile & desktop layout audit (6 viewports, fail on JS errors or hOverflow)
+        run: npm run web:audit:mobile -- --fail-on-errors
         env:
           CHROME_BIN: /usr/bin/google-chrome
 
