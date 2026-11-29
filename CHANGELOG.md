@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.13.4] - 2026-11-29
+
+### Fixed
+- **Cutscene timer pacing & background 3D render (`web/app.js`, `web/flight.js`):** Relaxed the cutscene clock clamp from `0.05s` to `0.5s` per frame so cutscenes keep real-time pacing at low FPS (including SwiftShader on CI) without slowing the stepper countdown, and paused the hidden 3D cockpit render loop while a fullscreen flight cutscene overlay is active.
+
 ## [1.13.3] - 2026-11-29
 
 ### Fixed
