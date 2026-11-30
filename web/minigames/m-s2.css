@@ -2,3 +2,10 @@
 .ms2-view{cursor:crosshair}
 .mg .mg-controls .ms2-fire{flex:1 1 100%}
 @media (max-height:500px){.ms2-view{max-width:420px;margin-inline:auto}}
+@media (max-height:500px) and (orientation:landscape){
+  dialog[data-exp="M-S2"] .mg-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);grid-template-rows:auto 1fr auto;align-items:center;gap:4px 10px}
+  dialog[data-exp="M-S2"] .mg-readout{grid-column:1/-1;grid-row:1}
+  dialog[data-exp="M-S2"] .ms2-view{grid-column:1;grid-row:2/4;max-width:none}
+  dialog[data-exp="M-S2"] .mg-legend{grid-column:2;grid-row:2}
+  dialog[data-exp="M-S2"] .mg-controls{grid-column:2;grid-row:3}
+}

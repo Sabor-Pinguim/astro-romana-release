@@ -18,8 +18,10 @@ export const MISSION_RULES = {
   minUpperStageTwr: 0.3,
   maxInternalStages: 7,
   cabinModuleSlots: 4,
+  serviceHabitatSlots: 4,
+  maxLandingMassKg: 3800,
   mandatoryOrbitalRefuelingForMars: true,
-  note: 'g0 and Mars gravity are real (NIST / NSSDCA); budget and TWR thresholds are game-balance for Phase 3–5. minUpperStageTwr: vacuum thrust-to-weight an upper stage needs at ignition to keep climbing (game-balance, est. from Centaur-class upper stages at ~0.3–0.4).',
+  note: 'g0 and Mars gravity are real (NIST / NSSDCA); budget and TWR thresholds are game-balance for Phase 3–5. minUpperStageTwr: vacuum thrust-to-weight an upper stage needs at ignition to keep climbing (game-balance, est. from Centaur-class upper stages at ~0.3–0.4). maxLandingMassKg: game-balance limit for what descends to Mars (crew-cabin + its modules; the service mini-habitat stays in orbit): the 3,000 kg cabin plus 800 kg of modules; above it the landing turns into a manual emergency on Normal and Hard.',
 };
 
 export const PART_SPECS = {
@@ -925,6 +927,20 @@ export const PART_SPECS = {
       massDryKg: 'game-balance (references/parts/structures/booster-thrust-section/README.md: normalized aft skirt and thrust plate)',
       powerW: 'game-balance (passive structure)',
       costM: 'game-balance (mandatory Main Booster hull)',
+    },
+  },
+  'service-habitat-mars': {
+    massDryKg: 2600,
+    propellantMassKg: 0,
+    powerW: -220,
+    costM: 14.0,
+    dataRateKbps: 512,
+    orbitalModule: true,
+    sources: {
+      massDryKg: 'game-balance (references/parts/structures/service-habitat/README.md: normalized Mars transit mini-habitat & service bay)',
+      powerW: 'game-balance (base transit life support, thermal loop and orbital bus)',
+      costM: 'game-balance (Tier 2 Mars orbital service mini-habitat)',
+      dataRateKbps: 'game-balance (base orbital UHF/S-band relay bus)',
     },
   },
   'crew-cabin': {

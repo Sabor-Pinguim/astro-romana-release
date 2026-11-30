@@ -216,12 +216,15 @@ async function runViewport(cdp, baseUrl, vp) {
     await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_LAUNCH_JUMP = 1e6; window.ASTRO.launchPad().then(() => { window.__smokePad = true; })` }, sessionId);
     await waitFor(`window.__smokePad === true`, 'the launch pad to finish', 15000);
     // A preview with no emergency ('ascent' is none of manual/controls/spectator/arrival) flies the normal cutscenes:
-    // Earth ascent → refuelling → Mars arrival. 'manual' opened the step-2 docking emergency, which waits for the player.
+    // Earth ascent → transposition and docking (the mandatory mini-habitat) → refuelling → Mars arrival. 'manual' opened
+    // the step-2 docking emergency, which waits for the player.
     await cdp.send('Runtime.evaluate', { expression: "window.ASTRO.setDifficulty('normal'); window.ASTRO_SIM.previewOrbital('ascent')" }, sessionId);
     await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'earthTransfer'", 'Earth ascent');
     await click('#cutscene-skip');
+    await waitFor("window.ASTRO_SIM.flight.cutscene?.kind === 'cabinDock'", 'the cabin transposition and docking');
+    await click('#cutscene-skip');
     await waitFor(`window.ASTRO_SIM.flight.cutscene?.kind === 'refuel' &&
-      window.ASTRO_SIM.flight.vehicle.boosterDetached &&
+      window.ASTRO_SIM.flight.vehicle.boosterDetached && window.ASTRO_SIM.flight.vehicle.transposed &&
       JSON.stringify(window.ASTRO_SIM.flight.vehicle.assembly) === JSON.stringify(window.ASTRO.state.rocket)`,
       'orbital refuelling with the player assembly and the booster detached');
     // Verify cutscene stepper timer actually ticks down (not frozen). Poll instead of a fixed delay because

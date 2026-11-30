@@ -153,7 +153,7 @@
 
     const readout = ui.readout(['alt', 'pass', 'dv']);
     // Taller view on narrow (portrait) screens; ≤ 0.46 elsewhere so it fits 412 px tall landscape phones.
-    const cv = ui.canvas(window.matchMedia?.('(max-width: 640px)').matches ? 0.64 : 0.46, 'ho1-view');
+    const cv = ui.canvas((w, vp) => (vp.w <= 640 && vp.h > vp.w ? 0.64 : 0.46), 'ho1-view');
     const meters = ui.el('div', 'mg-meters');
     const mDv = ui.meter(''), mHeat = ui.meter(''), mInt = ui.meter('');
     meters.append(mDv.node, mHeat.node, mInt.node);
@@ -170,13 +170,14 @@
       return false;
     });
     const kmFromY = y => VIEW[1] - (y / max(1, cv.h)) * (VIEW[1] - VIEW[0]);
+    const yFromEvt = e => e.clientY - cv.node.getBoundingClientRect().top;
     cv.node.addEventListener('pointerdown', e => {
       if (!host.active) return;
-      dragKm = kmFromY(e.offsetY);
+      dragKm = kmFromY(yFromEvt(e));
       try { cv.node.setPointerCapture(e.pointerId); } catch { /* gone */ }
       e.preventDefault();
     });
-    cv.node.addEventListener('pointermove', e => { if (dragKm != null) dragKm = kmFromY(e.offsetY); });
+    cv.node.addEventListener('pointermove', e => { if (dragKm != null) dragKm = kmFromY(yFromEvt(e)); });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.node.addEventListener(ev, () => { dragKm = null; });
 
     const passAt = time => L.passes.findIndex(ps => time >= ps.start && time < ps.start + ps.dur);

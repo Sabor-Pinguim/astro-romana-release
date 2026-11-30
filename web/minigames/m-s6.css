@@ -10,9 +10,13 @@
 .ms6-controls .button{min-height:50px;padding-inline:.7rem;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 @media (max-width:640px){.ms6-gauges{grid-template-columns:1fr}}
 @media (max-height:500px) and (orientation:landscape){
-  .ms6-gauges{grid-template-columns:1fr 1fr;gap:6px}
+  dialog[data-exp="M-S6"] .mg-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-rows:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 10px}
+  dialog[data-exp="M-S6"] .mg-readout{grid-column:1/-1;grid-row:1}
+  dialog[data-exp="M-S6"] .ms6-view{grid-column:1;grid-row:2/4}
+  dialog[data-exp="M-S6"] .ms6-growth{grid-column:1;grid-row:4;padding:4px 7px;gap:2px}
+  dialog[data-exp="M-S6"] .ms6-gauges{grid-column:2;grid-row:2;grid-template-columns:1fr 1fr;gap:6px}
+  dialog[data-exp="M-S6"] .mg-meters{grid-column:2;grid-row:3;grid-template-columns:1fr 1fr}
+  dialog[data-exp="M-S6"] .ms6-controls{grid-column:2;grid-row:4;gap:6px}
   .ms6-gauge{gap:2px}
-  .ms6-growth{padding:4px 7px;gap:2px}
-  .ms6-controls{gap:6px}
   .ms6-controls .button{min-height:34px;font-size:.66rem}
 }

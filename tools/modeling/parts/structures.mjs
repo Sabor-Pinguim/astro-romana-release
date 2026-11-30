@@ -122,6 +122,7 @@ const coneR = (y) => CONE.r0 + (CONE.r1 - CONE.r0) * (y - CONE.y0) / (CONE.y1 - 
 const CONE_TILT = Math.atan((CONE.r0 - CONE.r1) / (CONE.y1 - CONE.y0)) / DEG;
 const WINDOW_Y = 1.68;
 const TOP = 2.82;
+const DOCK_Y = CONE.y1 + 0.115; // top of the docking hatch cap
 
 const crewCabin = {
   id: 'crew-cabin',
@@ -149,9 +150,11 @@ const crewCabin = {
       attachTop: [0, TOP, 0],
       attachBottom: [0, 0, 0],
       // Between the two forward windows, facing out: where the launch camera flies in.
-      extraAnchors: [{ name: 'View_Window', pos: [0, WINDOW_Y, coneR(WINDOW_Y)], rot: [-CONE_TILT, 0, 0] }],
-      pivots: [{ name: 'Closed' }, { name: 'Stowed_Back' }, { name: 'Stowed_Front' }],
-      budget: { triangles: 1800, meshes: 20 },
+      // Attach_Dock: the docking hatch face, where the cabin mates nose-first once the abort tower is gone.
+      extraAnchors: [{ name: 'View_Window', pos: [0, WINDOW_Y, coneR(WINDOW_Y)], rot: [-CONE_TILT, 0, 0] }, { name: 'Attach_Dock', pos: [0, DOCK_Y, 0] }],
+      // Abort_Tower: jettisoned after the ascent (Apollo dropped its launch escape tower minutes after liftoff).
+      pivots: [{ name: 'Closed' }, { name: 'Stowed_Back' }, { name: 'Stowed_Front' }, { name: 'Abort_Tower' }],
+      budget: { triangles: 1800, meshes: 22 }, // +2: the abort tower is its own node (hidden after the ascent)
     });
     // Flared SLA adapter skirt (Ø 1.00 m -> Ø 1.44 m) & lower interface ring (rocket stack only; shed before landing).
     p.add('Stowed_Back', 'Aluminum', cyl(R_BASE, R_BASE, 0.04, 12), { p: [0, 0.02, 0] })
@@ -180,14 +183,14 @@ const crewCabin = {
     const strutY = [CONE.y1 + 0.10, 2.46];
     const lean = Math.atan(0.075 / (strutY[1] - strutY[0])) / DEG;
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      p.add('Root', 'Steel', box(0.024, strutY[1] - strutY[0] + 0.02, 0.024), {
+      p.add('Abort_Tower', 'Steel', box(0.024, strutY[1] - strutY[0] + 0.02, 0.024), {
         p: [sx * 0.085, (strutY[0] + strutY[1]) / 2, sz * 0.085], r: [-sz * lean, 0, sx * lean],
       });
     }
-    p.add('Root', 'Hull', cyl(0.085, 0.085, 0.24, 8), { p: [0, 2.58, 0] })
-      .add('Root', 'HullBlack', cyl(0, 0.085, TOP - 2.70, 8), { p: [0, (TOP + 2.70) / 2, 0] });
+    p.add('Abort_Tower', 'Hull', cyl(0.085, 0.085, 0.24, 8), { p: [0, 2.58, 0] })
+      .add('Abort_Tower', 'HullBlack', cyl(0, 0.085, TOP - 2.70, 8), { p: [0, (TOP + 2.70) / 2, 0] });
     for (const [x, z, r] of [[0.09, 0, [0, 0, 35]], [-0.09, 0, [0, 0, -35]], [0, 0.09, [-35, 0, 0]], [0, -0.09, [35, 0, 0]]]) {
-      p.add('Root', 'HullBlack', cyl(0.024, 0.038, 0.06, 6), { p: [x, 2.48, z], r });
+      p.add('Abort_Tower', 'HullBlack', cyl(0.024, 0.038, 0.06, 6), { p: [x, 2.48, z], r });
     }
     // Folded Mars lander landing legs (stowed nodes hidden once landed on Mars) & upper RCS thruster quads.
     for (const deg of [45, 135, 225, 315]) {
@@ -220,4 +223,73 @@ const crewCabin = {
   },
 };
 
-export default [boosterThrustSection, stageModule, crewCabin];
+const serviceHabitatMars = {
+  id: 'service-habitat-mars',
+  category: 'structures',
+  tier: 2,
+  name: 'ServiceHabitatMars',
+  displayName: 'Mars Service Mini-Habitat',
+  vehicle: 'Mars orbital transit & service module (stays in Mars orbit)',
+  role: 'Pressurized orbital mini-habitat and service bay (4 module slots) below the crew cabin; the front half (node Closed) closes it',
+  summary: 'Ø 1.00 m to Ø 1.28 m pressurized orbital mini-habitat with gold thermal foil and black upper bands, two aluminum decks, steel cutaway frames, titanium solar mounts, and a Closed node with service hatch and porthole.',
+  originNote: 'Center of the Ø 1.00 m lower stage interface (y = 0); the cutaway opening faces +Z',
+  references: ['references/parts/structures/service-habitat/README.md'],
+  build() {
+    const R_HAB = 0.64;
+    const HAB_TOP = 1.40;
+    const p = createPartBuilder({
+      id: this.id,
+      name: this.name,
+      category: this.category,
+      tier: this.tier,
+      displayName: this.displayName,
+      vehicle: this.vehicle,
+      role: this.role,
+      summary: this.summary,
+      originNote: this.originNote,
+      references: this.references,
+      attachTop: [0, HAB_TOP, 0],
+      attachBottom: [0, 0, 0],
+      extraAnchors: [
+        { name: 'Attach_Solar_L', pos: [-0.65, 0.70, 0] },
+        { name: 'Attach_Solar_R', pos: [0.65, 0.70, 0] },
+        { name: 'Attach_Antenna', pos: [0, 1.16, -0.65] },
+      ],
+      pivots: [{ name: 'Closed' }],
+      budget: { triangles: 1200, meshes: 14 },
+    });
+    // Lower & upper Ø 1.00 m interface rings.
+    p.add('Root', 'Aluminum', cyl(R_BASE, R_BASE, 0.04, 12), { p: [0, 0.02, 0] })
+      .add('Root', 'Aluminum', cyl(R_BASE, R_BASE, 0.04, 12), { p: [0, HAB_TOP - 0.02, 0] });
+    // Lower & upper transition cones (back half in Root, front half in Closed).
+    p.add('Root', 'Hull', cylArc(R_HAB, R_BASE, 0.10, 12, ...BACK_HALF), { p: [0, 0.09, 0] })
+      .add('Root', 'HullBlack', inward(cylArc(R_HAB - 0.015, R_BASE - 0.015, 0.10, 12, ...BACK_HALF)), { p: [0, 0.09, 0] })
+      .add('Root', 'Hull', cylArc(R_BASE, R_HAB, 0.10, 12, ...BACK_HALF), { p: [0, 1.31, 0] })
+      .add('Root', 'HullBlack', inward(cylArc(R_BASE - 0.015, R_HAB - 0.015, 0.10, 12, ...BACK_HALF)), { p: [0, 1.31, 0] });
+    // Pressurized cylinder, inner wall, thermal bands, two decks & cutaway frames.
+    p.add('Root', 'Hull', cylArc(R_HAB, R_HAB, 1.12, 12, ...BACK_HALF), { p: [0, 0.70, 0] })
+      .add('Root', 'HullBlack', inward(cylArc(R_HAB - 0.018, R_HAB - 0.018, 1.12, 12, ...BACK_HALF)), { p: [0, 0.70, 0] })
+      .add('Root', 'FoilGold', cylArc(R_HAB + 0.006, R_HAB + 0.006, 0.16, 12, ...BACK_HALF), { p: [0, 0.24, 0] })
+      .add('Root', 'HullBlack', cylArc(R_HAB + 0.006, R_HAB + 0.006, 0.08, 12, ...BACK_HALF), { p: [0, 1.16, 0] })
+      .add('Root', 'Aluminum', cyl(R_HAB - 0.01, R_HAB - 0.04, 0.035, 12), { p: [0, 0.1575, 0] })
+      .add('Root', 'FoilGold', cyl(0.24, 0.28, 0.02, 6), { p: [0, 0.18, 0] })
+      .add('Root', 'Aluminum', cyl(R_HAB - 0.03, R_HAB - 0.03, 0.035, 12), { p: [0, 0.6925, 0] })
+      .add('Root', 'Steel', box(0.035, 1.12, 0.035), { p: [R_HAB - 0.015, 0.70, 0] })
+      .add('Root', 'Steel', box(0.035, 1.12, 0.035), { p: [-(R_HAB - 0.015), 0.70, 0] })
+      .add('Root', 'Steel', box(0.03, 1.10, 0.03), { p: [0.24, 0.70, -0.50] })
+      .add('Root', 'Steel', box(0.03, 1.10, 0.03), { p: [-0.24, 0.70, -0.50] })
+      .add('Root', 'Titanium', box(0.06, 0.26, 0.12), { p: [0.65, 0.70, -0.08] })
+      .add('Root', 'Titanium', box(0.06, 0.26, 0.12), { p: [-0.65, 0.70, -0.08] });
+    // Closed version: front half of cones, cylinder, bands, service hatch & porthole.
+    p.add('Closed', 'Hull', cylArc(R_HAB, R_BASE, 0.10, 12, ...FRONT_HALF), { p: [0, 0.09, 0] })
+      .add('Closed', 'Hull', cylArc(R_BASE, R_HAB, 0.10, 12, ...FRONT_HALF), { p: [0, 1.31, 0] })
+      .add('Closed', 'Hull', cylArc(R_HAB, R_HAB, 1.12, 12, ...FRONT_HALF), { p: [0, 0.70, 0] })
+      .add('Closed', 'FoilGold', cylArc(R_HAB + 0.006, R_HAB + 0.006, 0.16, 12, ...FRONT_HALF), { p: [0, 0.24, 0] })
+      .add('Closed', 'HullBlack', cylArc(R_HAB + 0.006, R_HAB + 0.006, 0.08, 12, ...FRONT_HALF), { p: [0, 1.16, 0] })
+      .add('Closed', 'Aluminum', box(0.20, 0.34, 0.014), { p: [0, 0.72, R_HAB - 0.002] })
+      .add('Closed', 'Visor', cyl(0.045, 0.045, 0.012, 8), { p: [0, 0.80, R_HAB + 0.004], r: [90, 0, 0] });
+    return p;
+  },
+};
+
+export default [boosterThrustSection, stageModule, serviceHabitatMars, crewCabin];

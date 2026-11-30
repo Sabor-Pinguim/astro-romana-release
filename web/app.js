@@ -68,7 +68,7 @@
   };
   const DISH_PARTS = ['comm-dsoc-laser', 'comm-electra-marco', 'comm-rise-xband', 'cabin-scan-console']; // a way to send the data home
   const SHELTER_PARTS = ['cabin-storm-shelter', 'hab-veggie-rad-astrorad']; // shelter from a solar storm
-  const installedParts = () => { const r = state.rocket; return new Set([r.booster.engine, r.booster.tank, ...r.stages.map(s => s.item), ...r.cabin].filter(Boolean)); };
+  const installedParts = () => { const r = state.rocket; return new Set([r.booster.engine, r.booster.tank, ...r.stages.map(s => s.item), ...r.cabin, ...(r.habitat || [])].filter(Boolean)); };
   const easyNote = () => LV().failures ? '' : t('planner.easyNote');
   // Δv target text: the real target (⚠) and, on Normal, the one the game accepts.
   const tolNote = (target,key) => LV().dvTolerance
@@ -85,6 +85,10 @@
   const useData = manifest => { DATA = {rules:manifest.missionRules,parts:Object.fromEntries(manifest.parts.map(p=>[p.id,p]))}; };
   if (window.ASTRO_FILES?.['parts/manifest.json']) useData(window.ASTRO_FILES['parts/manifest.json']);
   const rule = (key,fallback) => DATA?.rules?.[key] ?? fallback;
+  // Service mini-habitat (docs/service-habitat.md): mandatory (every mission goes to Mars), fixed between the middle stages
+  // and the cabin like the cabin itself; it takes the cabin
+  // modules and stays in Mars orbit, so only the cabin and its modules count in the landing mass (maxLandingMassKg).
+  const HABITAT_ID = 'service-habitat-mars', HABITAT_SLOTS = () => rule('serviceHabitatSlots',4), LANDING_MAX = () => rule('maxLandingMassKg',3800);
   const MAX_STAGES = () => rule('maxInternalStages',7), CABIN_SLOTS = () => rule('cabinModuleSlots',4), TWR_MIN = () => rule('minSafeLiftoffTwr',1.2), TWR_BARE = () => rule('minBareLiftoffTwr',1), UPPER_TWR = () => rule('minUpperStageTwr',.3);
   const stageName = key => key==='booster'?t('planner.stage1Name'):t('planner.stageNName',{n:+key.slice(6)+2});
   // Ascent (game-balance): at a constant net acceleration (TWR − 1)·g the time to climb a fixed height goes as
@@ -123,12 +127,15 @@
   const markRocketBuilt = () => { try { localStorage.setItem(ROCKET_BUILT_KEY, '1'); } catch {} };
   // First-time players start with an intentionally non-functional rocket (propellant mismatch, no upper booster, no power, empty cabin)
   // so Dr. Nancy Roman's wizard walks them through fixing each system. Returning players start with a Mars-ready rocket.
-  const brokenStarterRocket = () => ({ booster: { engine: 'rl10', fins: null, tank: 'falcon-9-stage-1-tank' }, stages: [{ item: null }], cabin: [] });
+  const brokenStarterRocket = () => ({ booster: { engine: 'rl10', fins: null, tank: 'falcon-9-stage-1-tank' }, stages: [{ item: null }], habitatId: HABITAT_ID, habitat: [], cabin: [] });
   const readyStarterRocket = () => ({
     booster: { engine: 'merlin-1d', fins: 'fins-small', tank: 'falcon-9-stage-1-tank' },
     stages: [{ type: 'booster', engine: 'rl10', tank: 'centaur-iii-tank' }, { item: 'power-rosa-solar' }],
+    habitatId: HABITAT_ID, habitat: [],
     cabin: ['cabin-storm-shelter'],
   });
+  // A rocket from before the mini-habitat became mandatory (or from another screen) gets it, with its slots empty.
+  const normalizeRocket = r => ({ ...r, habitatId: HABITAT_ID, habitat: Array.isArray(r.habitat) ? r.habitat.filter(id => typeof id === 'string') : [] });
   const defaultRocket = () => (hasBuiltRocket() ? readyStarterRocket() : brokenStarterRocket());
   const state={screen:'menu',lobbyStep:'mode',difficulty:'normal',site:'jezero',detail:{kind:'crew',id:'helena'},rocket:defaultRocket(),sel:{kind:'booster'},tab:'engine'};
   const money = n => U.money(n);
@@ -893,6 +900,7 @@
       :st.dv?`Δv ${U.velocityMs(st.dv)}${key!=='booster'?` · TWR ${U.decimal(st.twr,2)}`:''}`:st.issue&&key!=='booster'?t('planner.deadWeight'):'';
     if(key==='booster')return [t('planner.stage1Title'),engineSub(r.booster)+(r.booster.fins?t('planner.plusFins'):''),status];
     if(key==='cabin')return [t('planner.cabinTitle'),t('planner.cabinSlotsCount',{used:r.cabin.length,total:CABIN_SLOTS()}),''];
+    if(key==='habitat')return [t('planner.habitatTitle'),t('planner.habitatSlotsCount',{used:r.habitat.length,total:HABITAT_SLOTS()}),''];
     const i=+key.slice(6),stage=r.stages[i],item=stage?.item;if(stage?.type==='booster')return [t('planner.stageNTitle',{n:i+2}),engineSub(stage),status];return [t('planner.stageBayTitle',{n:i+2}),item?shortName(item):t('planner.emptyBay'),''];
   }
   // An engine and a tank work together only when they hold the same propellants (specs: `propellants`).
@@ -924,7 +932,10 @@
     };
     const stack=[engineStage('booster',r.booster,true)];
     r.stages.forEach((s,i)=>{if(s.type==='booster')stack.push(engineStage(`stage-${i}`,s,false));else payload+=take(spec('stage-module'))+take(s.item?spec(s.item):null);});
+    if(r.habitatId){payload+=take(spec(r.habitatId));r.habitat.forEach(id=>{payload+=take(spec(id));});}
     payload+=take(spec('crew-cabin'));r.cabin.forEach(id=>{payload+=take(spec(id));});
+    // What descends to Mars: the cabin and its modules (the mini-habitat and the stages stay in orbit).
+    const landingKg=(spec('crew-cabin').massDryKg||0)+r.cabin.reduce((a,id)=>a+(spec(id).massDryKg||0),0),landingMax=LANDING_MAX();
     // Upper stages that cannot fire ride along as dead weight. Besides an incomplete stage or a propellant mismatch, that
     // includes a stage too weak to climb: vacuum thrust-to-weight at its ignition below minUpperStageTwr. Dead weight
     // makes the stages above heavier, so the check runs again from the bottom up until nothing changes.
@@ -952,7 +963,7 @@
     const thrust=ready?stack[0].thrustSl:0;
     return {cost,mass,draw,gen,thrust,ready,issue:stack[0].issue,stack,twr:ready&&mass?thrust/(mass*g0):0,dv,orbit,
       marsDv,marsOk:orbit&&marsDv>=transfer,refuelKg,refuelPct:refuelStage?refuelKg/refuelStage.prop*100:0,refuelStage,orbitLeftKg,
-      budget:budgetOf(state.difficulty),leo,transfer};
+      budget:budgetOf(state.difficulty),leo,transfer,landingKg,landingMax,landingOk:landingKg<=landingMax};
   }
   function setBar(id,frac,mode){const el=$(id);el.style.width=Math.min(100,Math.max(0,frac*100))+'%';el.classList.toggle('danger',mode==='danger');el.classList.toggle('short',mode==='short');}
   let activeHintAction = null;
@@ -1023,6 +1034,13 @@
       :m.refuelKg>0?t('planner.marsHintRefuel',{pct:Math.ceil(m.refuelPct),stage:stageName(m.refuelStage.key),mass:tonnes(m.refuelKg)}):t('planner.marsHintEnough'))+` ${tolNote(m.transfer,'marsTransferDeltaVMs')}`;
     $('#dv-hint').textContent=t('planner.dvHint',{tol:tolNote(m.leo,'earthOrbitDeltaVMs')});
     $('#mass-value').textContent=tonnes(m.mass);
+    $('#landing-value').textContent=`${tonnes(m.landingKg)} / ${tonnes(m.landingMax)}`;setBar('#landing-fill',m.landingKg/m.landingMax,showAlerts&&!m.landingOk?'danger':'');
+    $('#landing-hint').textContent=t('planner.landingHint',{max:tonnes(m.landingMax)});
+    setAlert('#landing-alert',showAlerts&&!m.landingOk,
+      t('planner.alerts.landingHeavy',{mass:tonnes(m.landingKg),max:tonnes(m.landingMax)}),
+      t('planner.hints.landingHeavyMove'),
+      {key:'cabin',tab:'helena',label:t('planner.hints.goCabin')}
+    );
     const b=state.rocket.booster,dead=m.stack.slice(1).find(s=>s.issue);
     const hasUpperBooster=state.rocket.stages.some(s=>s.type==='booster');
     const bayIdx=state.rocket.stages.findIndex(s=>s.type!=='booster');
@@ -1098,18 +1116,20 @@
     } else net.send({ k: 'moduleView', module }, 'host');
   }, 400);
   function renderRocket(){
-    const r=state.rocket,keys=['booster',...r.stages.map((_,i)=>`stage-${i}`),'cabin'],cur=moduleKey(state.sel),m=DATA?metrics():null;
+    const r=state.rocket,keys=rocketKeys(),cur=moduleKey(state.sel),m=DATA?metrics():null;
     $('#stack-overlay').innerHTML=keys.map((k,i)=>{const [title,sub,status]=moduleLabel(k,m),rem=k.startsWith('stage-')?`<button class="remove-stage" type="button" data-remove="${k.slice(6)}" title="${t('planner.removeTitle',{title})}" aria-label="${t('planner.removeTitle',{title})}">×</button>`:'';return `<div class="stage-node ${i%2?'right':'left'}" data-module="${k}"><button class="rocket-stage ${k===cur?'selected':''}" type="button" data-select="${k}" aria-pressed="${k===cur}"><strong>${title}</strong><small>${sub}</small>${status?`<small>${status}</small>`:''}</button>${rem}</div>`;}).join('')
       +(r.stages.length<MAX_STAGES()?Array.from({length:r.stages.length+1},(_,i)=>`<button class="add-stage" type="button" data-insert="${i}" title="${t('planner.addStageTitle')}" aria-label="${t('planner.addStageAria',{pos:i+2})}">+</button>`).join(''):'');
     $$('#stack-overlay [data-select]').forEach(b=>b.addEventListener('click',()=>{selectModule(b.dataset.select);if(matchMedia('(max-width:640px), (max-height:500px) and (orientation:landscape)').matches)setPlannerMobileTab('catalog');}));
     $$('#stack-overlay [data-remove]').forEach(b=>b.addEventListener('click',()=>removeStage(+b.dataset.remove)));
     $$('#stack-overlay [data-insert]').forEach(b=>b.addEventListener('click',()=>addStage(+b.dataset.insert)));
-    const installed=[r.booster.engine,r.booster.tank,r.booster.fins,...r.stages.flatMap(s=>s.type==='booster'?[s.engine,s.tank]:[s.item]),...r.cabin].filter(Boolean).length;
+    const installed=[r.booster.engine,r.booster.tank,r.booster.fins,...r.stages.flatMap(s=>s.type==='booster'?[s.engine,s.tank]:[s.item]),r.habitatId,...r.habitat,...r.cabin].filter(Boolean).length;
     $('#rocket-tags').innerHTML=`<span class="tag">${t('planner.stagesTag',{count:r.stages.length+2})}</span><span class="tag">${t('planner.partsTag',{count:installed})}</span>`;
     paintModuleViewers();
     window.dispatchEvent(new Event('astro:rocket'));
   }
   const isBooster = sel => sel.kind==='booster'||(sel.kind==='stage'&&state.rocket.stages[sel.index]?.type==='booster');
+  // Module keys bottom-up: booster, middle stages, the mini-habitat (when installed), cabin.
+  function rocketKeys(){return ['booster',...state.rocket.stages.map((_,i)=>`stage-${i}`),...(state.rocket.habitatId?['habitat']:[]),'cabin'];}
   const tabsFor = sel => isBooster(sel)?[['engine',t('planner.tabs.engine')],['tank',t('planner.tabs.tank')],...(sel.kind==='booster'?[['fins',t('planner.tabs.fins')]]:[])]:sel.kind==='stage'?EQUIPMENT_GROUPS.map(([k,key])=>[k,t(key)]):CABIN_GROUPS.map(([k,l])=>[k,l]);
   function partsFor(sel,tab){
     const all=Object.entries(DATA.parts);
@@ -1118,7 +1138,7 @@
     if(sel.kind==='stage'){const g=EQUIPMENT_GROUPS.find(x=>x[0]===tab);return all.filter(([id,p])=>p.category==='equipment'&&g[2].test(id)).map(([id])=>id);}
     return CABIN_GROUPS.find(x=>x[0]===tab)[2];
   }
-  const installedIn = sel => isBooster(sel)?Object.values(sel.kind==='booster'?state.rocket.booster:{engine:state.rocket.stages[sel.index].engine,tank:state.rocket.stages[sel.index].tank}).filter(Boolean):sel.kind==='stage'?[state.rocket.stages[sel.index]?.item].filter(Boolean):state.rocket.cabin;
+  const installedIn = sel => isBooster(sel)?Object.values(sel.kind==='booster'?state.rocket.booster:{engine:state.rocket.stages[sel.index].engine,tank:state.rocket.stages[sel.index].tank}).filter(Boolean):sel.kind==='stage'?[state.rocket.stages[sel.index]?.item].filter(Boolean):sel.kind==='habitat'?state.rocket.habitat:state.rocket.cabin;
   // Flags a catalog engine or tank whose propellants differ from the partner already installed in the selected stage.
   function fuelClash(id){
     const sel=state.sel;if(!isBooster(sel)||!LV().fuelTypes)return '';
@@ -1193,7 +1213,9 @@
     $('#category-tabs').innerHTML=tabs.map(([k,l])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${k===state.tab}">${l}</button>`).join('');
     $$('#category-tabs [data-tab]').forEach(b=>b.addEventListener('click',()=>{state.tab=b.dataset.tab;renderCatalog();}));
     $('#selected-stage-tag').textContent=moduleLabel(moduleKey(sel))[0].toUpperCase();
-    $('#catalog-summary').innerHTML=sel.kind==='stage'?`<label>${t('planner.stageTypeLabel')} <select id="stage-type"><option value="bay">${t('planner.stageTypeBay')}</option><option value="booster">${t('planner.stageTypeBooster')}</option></select></label><br>${isBooster(sel)?t('planner.summaryUpperStage',{twr:U.decimal(UPPER_TWR(),1)}):t('planner.summaryBay')}`:sel.kind==='booster'?t('planner.summaryBooster'):t('planner.summaryCabin',{used:state.rocket.cabin.length,total:CABIN_SLOTS()});
+    $('#catalog-summary').innerHTML=sel.kind==='stage'?`<label>${t('planner.stageTypeLabel')} <select id="stage-type"><option value="bay">${t('planner.stageTypeBay')}</option><option value="booster">${t('planner.stageTypeBooster')}</option></select></label><br>${isBooster(sel)?t('planner.summaryUpperStage',{twr:U.decimal(UPPER_TWR(),1)}):t('planner.summaryBay')}`:sel.kind==='booster'?t('planner.summaryBooster')
+      :sel.kind==='habitat'?t('planner.summaryHabitat',{used:state.rocket.habitat.length,total:HABITAT_SLOTS()})
+      :t('planner.summaryCabin',{used:state.rocket.cabin.length,total:CABIN_SLOTS()});
     if(sel.kind==='stage'){const control=$('#stage-type');control.value=state.rocket.stages[sel.index].type||'bay';control.addEventListener('change',()=>{state.tab=control.value==='booster'?'engine':'power';plan('stageType',sel.index,control.value);});}
     const inst=installedIn(sel),current=isBooster(sel)?(sel.kind==='booster'?state.rocket.booster:state.rocket.stages[sel.index])[state.tab]:sel.kind==='stage'?inst[0]:null;
     $('#parts-list').innerHTML=partsFor(sel,state.tab).map(id=>{const p=part(id),on=inst.includes(id);
@@ -1210,7 +1232,7 @@
   }
   $$('#planner-mobile-tabs [data-planner-tab]').forEach(b=>b.addEventListener('click',()=>setPlannerMobileTab(b.dataset.plannerTab)));
   function renderPlanner(){renderTelemetry();renderRocket();renderCatalog();renderWizard();syncSetup();}
-  function selectModule(key,tab){state.sel=parseKey(key);const r=state.rocket;state.tab=tab||(state.sel.kind==='booster'?(r.booster.engine&&!r.booster.tank?'tank':'engine'):state.sel.kind==='cabin'?'helena':'power');window.dispatchEvent(new CustomEvent('astro:focus-module',{detail:key}));renderPlanner();}
+  function selectModule(key,tab){state.sel=parseKey(key);const r=state.rocket;state.tab=tab||(state.sel.kind==='booster'?(r.booster.engine&&!r.booster.tank?'tank':'engine'):state.sel.kind==='cabin'||state.sel.kind==='habitat'?'helena':'power');window.dispatchEvent(new CustomEvent('astro:focus-module',{detail:key}));renderPlanner();}
   function openPlannerParts(key, tab, focusSelector = '#category-tabs [aria-selected="true"]') {
     selectModule(key, tab);
     setPlannerMobileTab('catalog');
@@ -1225,7 +1247,7 @@
     return target;
   }
   function stepRocketModule(delta){
-    const keys=['booster',...state.rocket.stages.map((_,i)=>`stage-${i}`),'cabin'];
+    const keys=rocketKeys();
     const idx=keys.indexOf(moduleKey(state.sel));
     const next=keys[idx+delta];
     if(next)selectModule(next);
@@ -1248,16 +1270,22 @@
     stageType(index,type){const s=state.rocket.stages[index];if(!s||!['bay','booster'].includes(type))return t('planner.errors.stageGone');s.type=type;},
     togglePart(id,sel,tab){
       const r=state.rocket;if(!part(id))return t('planner.errors.unknownPart');
-      if(!['booster','stage','cabin'].includes(sel?.kind))return t('planner.errors.unknownModule');
+      if(!['booster','stage','cabin','habitat'].includes(sel?.kind))return t('planner.errors.unknownModule');
       if(sel.kind==='stage'&&!r.stages[sel.index])return t('planner.errors.stageGone');
       if(isBooster(sel)){if(!['engine','tank','fins'].includes(tab))return t('planner.errors.unknownSlot');const target=sel.kind==='booster'?r.booster:r.stages[sel.index];target[tab]=target[tab]===id?null:id;}
       else if(sel.kind==='stage'){const s=r.stages[sel.index];s.item=s.item===id?null:id;}
-      else{const i=r.cabin.indexOf(id);if(i>=0)r.cabin.splice(i,1);else if(r.cabin.length>=CABIN_SLOTS())return t('planner.errors.cabinFull',{max:CABIN_SLOTS()});else r.cabin.push(id);}
+      else{ // cabin or mini-habitat: a module installed in the other one moves here
+        const [here,max,full,there]=sel.kind==='habitat'?[r.habitat,HABITAT_SLOTS(),'planner.errors.habitatFull',r.cabin]:[r.cabin,CABIN_SLOTS(),'planner.errors.cabinFull',r.habitat];
+        const i=here.indexOf(id);if(i>=0){here.splice(i,1);return;}
+        if(here.length>=max)return t(full,{max});
+        const j=there.indexOf(id);if(j>=0)there.splice(j,1);here.push(id);
+      }
     },
   };
   function plan(name,...args){
     if(net.isGuest){
-      if(name==='togglePart'){const [id,sel]=args;if(sel.kind==='cabin'&&!state.rocket.cabin.includes(id)&&state.rocket.cabin.length>=CABIN_SLOTS()){toast(t('planner.errors.cabinFull',{max:CABIN_SLOTS()}));return false;}}
+      if(name==='togglePart'){const [id,sel]=args;if(sel.kind==='cabin'&&!state.rocket.cabin.includes(id)&&state.rocket.cabin.length>=CABIN_SLOTS()){toast(t('planner.errors.cabinFull',{max:CABIN_SLOTS()}));return false;}
+        if(sel.kind==='habitat'&&!state.rocket.habitat.includes(id)&&state.rocket.habitat.length>=HABITAT_SLOTS()){toast(t('planner.errors.habitatFull',{max:HABITAT_SLOTS()}));return false;}}
       net.act('rocket',name,...args);return true;
     }
     const error=ROCKET_ACTIONS[name](...args);
@@ -2129,6 +2157,9 @@
     const tankLabel = () => flight.step === 3 ? t('cockpit.descentTank') : !flight.ascent ? t('cockpit.propellant')
       : flight.step === 0 ? t('cockpit.stage1Tank') : t('cockpit.stageTank', { stage: stageName(flight.ascent.top.key) });
     const clock = seconds => `${String(Math.floor(Math.max(0, seconds) / 60)).padStart(2, '0')}:${String(Math.ceil(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
+    // Solar storm mix (game-balance): swell in over inS to volume, start fading at outAtS for outS, so it is gone
+    // before the 21 s Mars arrival cutscene ends; skipS when the cutscene is skipped.
+    const STORM_FADE = { volume: 0.3, inS: 4, outAtS: 15, outS: 5, skipS: 1.5 };
     // Geiger counter on the surface (docs/audio.md): the generated clicks, never synthesized. The numbers are the
     // `geiger` block of assets/audio/manifest.json, copied here because file:// cannot fetch the manifest.
     const GEIGER = {
@@ -2204,18 +2235,39 @@
           clip.play().catch(() => {});
         } catch { /* autoplay policy */ }
       },
+      // The storm rides under the Mars cruise cutscene: it swells in, never starts at once, and fades out before the
+      // arrival ends (STORM_FADE, game mix values; the WAV itself is never changed).
       storm() {
         if (this.muted) return;
         try {
           this.stormClip ||= new Audio('assets/audio/rad_storm_2024_05_20.wav');
-          this.stormClip.volume = 0.5;
+          this.stormClip.volume = 0;
           this.stormClip.currentTime = 0;
           this.stormClip.play().catch(() => {});
+          this.fade(this.stormClip, STORM_FADE.volume, STORM_FADE.inS);
+          clearTimeout(this.stormOut);
+          this.stormOut = setTimeout(() => this.fade(this.stormClip, 0, STORM_FADE.outS, clip => clip.pause()), STORM_FADE.outAtS * 1000);
         } catch { /* file:// or autoplay policy */ }
+      },
+      calmStorm() {
+        const clip = this.stormClip;
+        if (!clip || clip.paused) return;
+        clearTimeout(this.stormOut);
+        this.fade(clip, 0, STORM_FADE.skipS, c => c.pause());
+      },
+      // Linear volume ramp on an HTMLAudioElement (a new fade on the same clip replaces the old one).
+      fade(clip, to, seconds, done) {
+        clearInterval(clip.fadeTimer);
+        const from = clip.volume, start = performance.now();
+        clip.fadeTimer = setInterval(() => {
+          const k = Math.min(1, (performance.now() - start) / (seconds * 1000));
+          clip.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+          if (k >= 1) { clearInterval(clip.fadeTimer); done?.(clip); }
+        }, 50);
       },
       stopAll() {
         if (this.bed) { this.bed.pause(); this.bed.currentTime = 0; }
-        if (this.stormClip) this.stormClip.pause();
+        if (this.stormClip) { clearInterval(this.stormClip.fadeTimer); clearTimeout(this.stormOut); this.stormClip.pause(); }
         clearTimeout(this.geigerTimer);
         this.geigerTimer = null;
       },
@@ -2321,7 +2373,9 @@
     const runConsequences = d => ({ maxStars: d.hasDish ? 4 : CONSEQUENCE.noDishMaxStars, cut: d.budgetPenalty ? CONSEQUENCE.budgetCut : 0 });
     function captureDesign() {
       const r = state.rocket;
-      const installed = new Set([r.booster.engine, r.booster.tank, ...r.stages.map(s => s.item), ...r.cabin].filter(Boolean));
+      const installed = new Set([r.booster.engine, r.booster.tank, ...r.stages.map(s => s.item), ...r.cabin, ...(r.habitat || [])].filter(Boolean));
+      // Surface-only help counts what lands: a cabin module left in the mini-habitat stays in Mars orbit.
+      const landed = new Set([r.booster.engine, r.booster.tank, ...r.stages.map(s => s.item), ...r.cabin].filter(Boolean));
       const m = DATA ? metrics() : { cost: 0, mass: 0, draw: 0, gen: 0, dv: 0, budget: budgetOf(state.difficulty), leo: 9400, twr: 0, ready: false, orbit: false, marsOk: false, refuelPct: 0 };
       const overweight = LV().penalties && (!m.ready || m.twr < TWR_MIN());
       const hasDish = DISH_PARTS.some(id => installed.has(id));
@@ -2346,7 +2400,8 @@
         hasTrn: installed.has('edl-trn-medli2'),
         hasDrill: installed.has('drill-corer-cryo') || installed.has('sci-seis-caching'),
         hasSpec: installed.has('sci-pixl-sherloc-supercam') || installed.has('sci-hirise-sharad') || installed.has('truss-ingenuity'),
-        hasDna: installed.has('cabin-msg-minion'),
+        hasDna: landed.has('cabin-msg-minion'),
+        landingHeavy: LV().penalties && m.landingOk === false, // the cabin descends over maxLandingMassKg: manual landing
         hasDish,
       };
     }
@@ -2410,6 +2465,7 @@
       if (flight.design.ready) logFlight(t('cockpit.logs.twrClimb', { twr: U.decimal(flight.design.twr, 2), sec: phaseDuration(0) }));
       if (flight.design.overweight) logFlight(t('cockpit.logs.lowTwrAlert', { min: U.decimal(TWR_MIN(), 1) }));
       if (flight.design.powerDeficit) logFlight(t('cockpit.logs.powerAlert'));
+      if (flight.design.landingHeavy) logFlight(t('cockpit.logs.landingHeavyAlert', { mass: tonnes(flight.design.landingKg), max: tonnes(flight.design.landingMax) }));
       if (flight.design.budgetPenalty) logFlight(t('cockpit.logs.budgetAlert'));
       if (flight.design.overweight && flight.design.marsOk) logFlight(t('cockpit.logs.refuelExtra', { extra: CONSEQUENCE.lowTwrRefuelExtra }));
       if (flight.design.dataCapped) logFlight(t('cockpit.logs.noDishAlert', { max: starsText(CONSEQUENCE.noDishMaxStars) }));
@@ -2419,6 +2475,7 @@
       hideFlightCutscene();
       if (orbitalPreview === 'arrival') {
         flight.step = 2;
+        transposeCabin();
         flight.docked = true;
         flight.refuelDone = refuelTarget();
         startMarsArrivalCutscene();
@@ -2429,7 +2486,8 @@
       } else if (flight.emergencyStep === 1) {
         setFlightStep(1);
       } else if (flight.emergencyStep === 2) {
-        setFlightStep(2);
+        // Manual refuel docking: with a mini-habitat, the Apollo-style transposition plays first (not in previews).
+        if (flight.vehicle?.assembly?.habitatId && !orbitalPreview) startCabinDockCutscene(); else setFlightStep(2);
       } else {
         startRefuelCutscene();
       }
@@ -2442,7 +2500,7 @@
       if (!LV().penalties) return null; // Easy mode: the cockpit steps use automatic sequences.
       if (!d.ready || d.overweight || !state.rocket.booster.fins) return 0; // Liftoff manual
       if (d.powerDeficit || !d.marsOk || d.refuelTarget > 65) return 2; // Unified orbital docking (+ Lucas breakers on power deficit)
-      if (!d.hasTrn && !d.hasLoftid) return 3; // Landing manual without either landing aid
+      if ((!d.hasTrn && !d.hasLoftid) || d.landingHeavy) return 3; // Landing manual without either landing aid, or too heavy a cabin
       return null;
     }
 
@@ -2484,7 +2542,23 @@
       renderFlightUI();
     }
 
+    function startCabinDockCutscene() {
+      if (flight.vehicle) flight.vehicle.boosterDetached = true;
+      flight.completedPhases.add(0);
+      flight.step = 1;
+      flight.cutscene = { kind: 'cabinDock', t: 0, duration: 10 }; // Apollo-style transposition and docking (web/views.js)
+      showFlightCutscene(flight.cutscene);
+      renderFlightUI();
+    }
+
+    // After the Apollo-style transposition the cabin rides nose-down on the mini-habitat (web/views.js builds it that
+    // way). Every way into the refuel step goes through here, so the ship is already in that configuration there.
+    function transposeCabin() {
+      if (flight.vehicle?.assembly?.habitatId) flight.vehicle.transposed = true;
+    }
+
     function startRefuelSequence() {
+      transposeCabin();
       // Commit the separation even when the ascent animation was skipped or WebGL was unavailable.
       if (flight.vehicle) flight.vehicle.boosterDetached = true;
       flight.completedPhases.add(0);
@@ -2534,8 +2608,12 @@
         flight.refuelDone = refuelTarget();
         toMars();
       } else if (c.kind === 'earthTransfer') {
-        startRefuelSequence();
+        if (flight.vehicle?.assembly?.habitatId) startCabinDockCutscene();
+        else startRefuelSequence();
+      } else if (c.kind === 'cabinDock') {
+        if (flight.emergencyStep === 2) { transposeCabin(); setFlightStep(2); } else startRefuelSequence();
       } else if (c.kind === 'mars') {
+        radAudio.calmStorm();
         if (c.enterDescentAfter) enterDescent(); else startMarsOrbit();
       } else if (c.kind === 'landing') {
         finishFlightAndLand();
@@ -2881,6 +2959,7 @@
         logFlight(t(roughAscent ? 'cockpit.logs.roughAscent' : 'cockpit.logs.boosterSep'));
         radAudio.tone(520, 0.14, 'triangle', 0.05);
       } else if (nextStep === 2) {
+        transposeCabin();
         flight.docking = flight.emergencyStep === 2 ? null : startDocking();
         flight.docked = false;
         flight.refuelDone = 0;
@@ -4058,7 +4137,7 @@
     // done and who controls each astronaut. The astronauts themselves travel as poses (web/views.js).
     const SURFACE_SYNC_MS = 500, LOAD_WAIT_MS = 20000; // game-balance
     let surfaceSentAt = 0;
-    const surfaceSnapshot = () => ({ site: state.site, seed: surf.seed, timerSec: surf.timerSec, completed: [...surf.completed], control: surf.control, active: surf.active, results: state.run?.results || null });
+    const surfaceSnapshot = () => ({ site: state.site, seed: surf.seed, timerSec: surf.timerSec, completed: [...surf.completed], control: surf.control, active: surf.active, run: state.run || null, results: state.run?.results || null });
     function syncSurface(force) {
       if (!net.isHost || !surf.active) return;
       const now = performance.now();
@@ -4078,15 +4157,19 @@
     }
     let guestSurface = false, shownControl = '';
     function applySurface(o) {
-      if (!net.isGuest || !o?.seed) return;
+      if (!net.isGuest || !o?.seed || o.active === false) return;
       flight.active = false;
+      hideFlightCutscene();
+      if ($('#minigame-dialog')?.open) $('#minigame-dialog').close();
       surf.timerSec = o.timerSec; surf.completed = new Set(o.completed); surf.control = o.control; surf.active = o.active;
-      if (o.results && state.run) state.run.results = o.results;
-      if (!guestSurface) {
+      const runChanged = Boolean(o.run && surf.run?.seed !== o.run.seed);
+      if (o.run) state.run = o.run;
+      else if (o.results && state.run) state.run.results = o.results;
+      if (!guestSurface || surf.seed !== o.seed || state.screen !== 'surface' || runChanged) {
         guestSurface = true; shownControl = '';
         flight.design ||= captureDesign();
         surf.stranded = []; surf.seed = o.seed;
-        surf.run = state.run; // the host's draw (flight snapshot): the same surface experiments here
+        surf.run = state.run; // the host's draw (flight snapshot / surface snapshot): the same surface experiments here
         if (RUN() && state.run) surf.tasks = RUN().tasks(state.run, 'surface');
         surf.activeCrew = myCrew() || net.seat;
         if (SITES_INFO[o.site]) state.site = o.site;
@@ -4264,7 +4347,7 @@
     if(WORLD_IDS.includes(s.world)&&s.world!==state.world)selectWorld(s.world);
     if(SITES_INFO[s.site])state.site=s.site;
     if(difficulty[s.difficulty]&&s.difficulty!==state.difficulty)setDifficulty(s.difficulty);
-    if(s.rocket?.booster&&Array.isArray(s.rocket.stages)&&Array.isArray(s.rocket.cabin))state.rocket=s.rocket;
+    if(s.rocket?.booster&&Array.isArray(s.rocket.stages)&&Array.isArray(s.rocket.cabin))state.rocket=normalizeRocket(s.rocket);
     fitSelection();renderLobby();renderPlanner();lockGuest();
   }
   // A guest follows the host's screen. The buttons that change screens or launch stay off, saying who decides.
@@ -4322,7 +4405,7 @@
     if(key==='moduleViewers' && Array.isArray(data)){moduleViewers=data;paintModuleViewers();}
     if(key==='setup')applySetup(data);
     else if(key==='flight'&&net.phase==='cockpit')SIM.applyFlight(data);
-    else if(key==='surface'&&net.phase==='surface')SIM.applySurface(data);
+    else if(key==='surface'&&(net.phase==='surface'||(data?.active&&state.screen==='cockpit')))SIM.applySurface(data);
   });
   net.on('event',data=>SIM.onEvent(data));
   net.on('status',()=>renderRoom());

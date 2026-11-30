@@ -223,14 +223,15 @@
         const compact = vw <= 640 || (vh <= 500 && vw > vh);
         const w = Math.max(1, node.clientWidth || node.parentElement?.clientWidth || 300);
         let h;
+        const inGrid = node.closest?.('.mg-body') && getComputedStyle(node.closest('.mg-body')).display === 'grid';
         if (opts.flex && compact) {
           if (node.style.height) node.style.height = '';
           h = Math.max(1, Math.round(node.clientHeight || w * (typeof aspect === 'function' ? aspect(w, { w: vw, h: vh }) : aspect)));
         } else {
           const k = typeof aspect === 'function' ? aspect(w, { w: vw, h: vh }) : aspect;
           h = Math.max(1, Math.round(w * k));
-          if (vh <= 500 && vw > vh) h = Math.min(h, Math.max(88, Math.round(vh * 0.29)));
-          else if (vw <= 640 && vh > vw) h = Math.min(h, Math.max(120, Math.round(vh * 0.32)));
+          if (vh <= 500 && vw > vh) h = Math.min(h, Math.max(inGrid ? 120 : 88, Math.round(vh * (inGrid ? 0.54 : 0.30))));
+          else if (vw <= 640 && vh > vw) h = Math.min(h, Math.max(160, Math.round(vh * 0.38)));
           node.style.height = `${h}px`;
         }
         const dpr = Math.min(2, root.devicePixelRatio || 1);

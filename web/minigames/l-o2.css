@@ -29,3 +29,14 @@
 .lo2-cool-txt{left:8px;color:#95B8F6}
 .lo2-rest-txt{right:8px;color:var(--solar-amber)}
 .mg-controls .lo2-btn{flex:1 1 130px;min-height:46px;padding-inline:.9rem;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (max-height:500px) and (orientation:landscape){
+  dialog[data-exp="L-O2"] .mg-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);grid-template-rows:auto auto auto auto 1fr;align-items:center;gap:4px 10px}
+  dialog[data-exp="L-O2"] .mg-readout{grid-column:1/-1;grid-row:1}
+  dialog[data-exp="L-O2"] .lo2-timeline{grid-column:1;grid-row:2}
+  dialog[data-exp="L-O2"] .mg-gauge-labels{grid-column:1;grid-row:3}
+  dialog[data-exp="L-O2"] .mg-gauge{grid-column:1;grid-row:4}
+  dialog[data-exp="L-O2"] .lo2-split{grid-column:1;grid-row:5;height:36px}
+  dialog[data-exp="L-O2"] .mg-meters{grid-column:2;grid-row:2/5;grid-template-columns:1fr}
+  dialog[data-exp="L-O2"] .mg-controls{grid-column:2;grid-row:5}
+  dialog[data-exp="L-O2"] .lo2-btn{min-height:36px}
+}

@@ -11,6 +11,21 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.14.0] - 2026-11-30
+
+### Added
+- **Mandatory Mars Service Mini-Habitat (`service-habitat-mars`):** Added the orbital service & mini-habitat module (`tools/modeling/parts/structures.mjs`, `tools/modeling/parts/specs.mjs`, `references/parts/structures/service-habitat/`, `docs/service-habitat.md`), landing mass limit (`maxLandingMassKg = 3800`), Apollo-style transposition & docking cutscene (`cabinDock`), and Mars orbital separation (`landingOrbiter`) so only `crew-cabin` descends for EDL.
+- **Multiplayer duo emotes handshake (`web/emotes.js`, `web/emotes.css`, `web/locales/emotes.js`):** Added a 5 s invite/accept window with a clickable `.duo-invite` prompt and automatic duo pose learning from nearby players.
+
+### Changed
+- **Image compression minigame (`O-O2`, `web/minigames/o-o2.js`):** Enabled lossy compression on Easy, added real low-res pixelation preview for compressed tiles, higher target contrast, partial multi-tile outline, `-75%` fine-detail warning, tap-to-cycle interaction, and live `host.starGauge`.
+- **Mobile minigames & lobby polish (`web/styles.css`, `web/minigames.css`, `web/minigames/core.js`, `web/minigames/*.css`):** Added zero-scroll 2-column landscape layouts, dynamic canvas aspect ratio, compact centered portrait dialogs, removed permanent unselected highlight on Play Mode cards, and enlarged crew previews on mobile landscape.
+- **Cockpit seats & Mars arrival polish (`tools/modeling/parts/cockpit.mjs`, `web/flight.js`, `web/views.js`, `web/app.js`, `docs/audio.md`):** Increased rear seat spacing (`z: 0.62 → 0.67`), reduced cockpit camera `near` (`0.02`), restored the 5-step flight stepper (`Cabin docking`), added smooth Mars storm audio fade, and updated Mars arrival framing.
+
+### Fixed
+- **Multiplayer EVA transition & experiment box sync (`web/app.js`):** Included `run` in `surfaceSnapshot`, closed residual cockpit cutscenes/dialogs on landing, handled `state` arriving before `phase`, and prevented guests from getting stuck in the cockpit.
+- **Orbital docking 3D fallback (`web/views.js`):** Released WebGL context when inactive, synced canvas size on unhide/reparent, and avoided permanently locking to 2D fallback.
+
 ## [1.13.7] - 2026-11-29
 
 ### Fixed
