@@ -27,6 +27,9 @@
     unlockedDuo: 'The alien kittens taught you a duo pose: {{name}}. Do it next to another astronaut.',
     needPartner: '{{name}} is a duo pose: get close to another astronaut',
     partnerBusy: '{{name}} is busy right now',
+    duoWaiting: 'Waiting for {{name}} to join {{emote}}...',
+    duoInvite: 'Join {{name}} · {{emote}}',
+    learnedFromPlayer: 'You learned a duo pose from {{name}}: {{emote}}',
   });
 
   put('pt', {
@@ -51,6 +54,9 @@
     unlockedDuo: 'Os gatinhos alienígenas te ensinaram uma pose em dupla: {{name}}. Faça perto de outro astronauta.',
     needPartner: '{{name}} é uma pose em dupla: chegue perto de outro astronauta',
     partnerBusy: '{{name}} está ocupado agora',
+    duoWaiting: 'Aguardando {{name}} entrar em {{emote}}...',
+    duoInvite: 'Fazer {{emote}} com {{name}}',
+    learnedFromPlayer: 'Você aprendeu uma pose em dupla com {{name}}: {{emote}}',
   });
 
   put('es', {
@@ -75,5 +81,8 @@
     unlockedDuo: 'Los gatitos alienígenas te enseñaron una pose en dúo: {{name}}. Hazla junto a otro astronauta.',
     needPartner: '{{name}} es una pose en dúo: acércate a otro astronauta',
     partnerBusy: '{{name}} está ocupado ahora',
+    duoWaiting: 'Esperando a que {{name}} se una a {{emote}}...',
+    duoInvite: 'Hacer {{emote}} con {{name}}',
+    learnedFromPlayer: 'Aprendiste una pose en dúo de {{name}}: {{emote}}',
   });
 })();

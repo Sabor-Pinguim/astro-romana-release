@@ -60,7 +60,7 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
     scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(fov, w / h, 0.05, 300);
+    const camera = new THREE.PerspectiveCamera(fov, w / h, 0.02, 300);
 
     const resize = () => {
       const cw = container.clientWidth;

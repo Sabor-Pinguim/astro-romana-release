@@ -18,3 +18,8 @@
   .emote-wheel{top:64%}
   .emote-wheel.is-big{top:58%}
 }
+.duo-invite{position:absolute;z-index:8;left:50%;bottom:calc(126px + env(safe-area-inset-bottom,0px));translate:-50% 0;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:.5rem 1.05rem;border:0;font:700 .78rem/1.15 var(--heading);letter-spacing:.08em;text-transform:uppercase;color:var(--bg-void);background:var(--solar-amber);clip-path:var(--chamfer);box-shadow:0 8px 22px #07020fd8;cursor:pointer}
+.duo-invite[hidden]{display:none}
+.duo-invite:hover,.duo-invite:focus-visible{outline:none;background:var(--starlight-cream)}
+@media (max-width:640px){.duo-invite{bottom:calc(168px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px)}}
+@media (max-height:500px) and (orientation:landscape){.duo-invite{bottom:calc(110px + env(safe-area-inset-bottom,0px))}}

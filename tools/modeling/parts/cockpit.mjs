@@ -46,8 +46,8 @@ const RECLINE = 58;
 const SEATS = [
   { n: 1, crew: 'helena', role: 'commander', hip: [-0.42, 0.98, 0.2], upper: true },
   { n: 2, crew: 'lucas', role: 'pilot', hip: [0.42, 0.98, 0.2], upper: true },
-  { n: 3, crew: 'oscar', role: 'mission specialist', hip: [-0.42, 0.22, 0.62], upper: false },
-  { n: 4, crew: 'maya', role: 'mission specialist', hip: [0.42, 0.22, 0.62], upper: false },
+  { n: 3, crew: 'oscar', role: 'mission specialist', hip: [-0.42, 0.22, 0.67], upper: false },
+  { n: 4, crew: 'maya', role: 'mission specialist', hip: [0.42, 0.22, 0.67], upper: false },
 ].map(s => ({ ...s, frame: surface(s.hip, 180, -RECLINE) }));
 // Seated avatar (game): its Hips pivot in the seat frame (the suit rests on the cushions), and the pose in degrees
 // relative to the rig rest (thighs along the seat pan, shins down to the foot pan, hands on the lap, head nodding

@@ -11,7 +11,7 @@
   'use strict';
   const MG = window.ASTRO_MINIGAMES;
   if (!MG) return;
-  const { clamp } = MG.lib;
+  const { clamp, starFills } = MG.lib;
 
   const IMAGE_GB = [12, 28]; // real (GE7): a single HiRISE image is up to 28 Gb; the lower end is game-balance
   const DOWNLINK_MBPS = 6; // real (GE7 calc.): 28 Gb take ~78 min at 6 Mbit/s
@@ -35,7 +35,7 @@
   // of the data of all targets sent lossless; lossy: the compression tool exists; time: seconds before the pass;
   // goal: share of the best science; waste: tiles above the least data of the best crop still worth 3 stars.
   const LEVELS = {
-    easy: { cols: 6, rows: 4, targets: 4, subtle: 0, budget: 0.75, lossy: false, time: 45, goal: 0.6, waste: 2, mods: 0 },
+    easy: { cols: 6, rows: 4, targets: 4, subtle: 0, budget: 0.75, lossy: true, time: 45, goal: 0.6, waste: 2, mods: 0 },
     normal: { cols: 7, rows: 4, targets: 5, subtle: 1, budget: 0.6, lossy: true, time: 45, goal: 0.75, waste: 1, mods: 1 },
     hard: { cols: 8, rows: 5, targets: 6, subtle: 2, budget: 0.5, lossy: true, time: 40, goal: 0.85, waste: 0, mods: [1, 2] },
   };
@@ -121,7 +121,7 @@
   // UI
   // ---------------------------------------------------------------------------
   // Flat facet colours: RAMPS.rock / ice / marsDark of web/app.js (docs/visual-identity.md §2).
-  const GROUND = ['#4d3d4c', '#6b5a62', '#5e4a52', '#8e7c7c', '#6b5a62'];
+  const GROUND = ['#3b2f3f', '#4c3e4d', '#443545', '#584955', '#493b4b'];
   const INK = { dark: '#1a1022', shade: '#33263a', mid: '#6b5a62', lit: '#b3a196', bright: '#e9dccb', ice: '#fff6dc', rust: '#a8361f', cream: '#FCE8A6' };
   const HAZE = 'rgba(201, 184, 176, 0.42)'; // RAMPS.ice[1] as a flat veil
 
@@ -143,8 +143,7 @@
     };
     let tool = 1, time = 0, cursor = null, painting = null, done = false, cache = null;
 
-    const narrow = (host.body.clientWidth || 600) < 520, short = (window.innerHeight || 800) < 520;
-    const cv = ui.canvas(narrow ? NARROW : short ? SHORT : WIDE, 'oo2-canvas');
+    const cv = ui.canvas((w, vp) => (vp.w < 520 ? NARROW : vp.h < 520 ? SHORT : WIDE), 'oo2-canvas');
     cv.node.setAttribute('role', 'img');
     const readout = ui.readout(['time', 'data', 'pts']);
     const tools = ui.el('div', 'oo2-tools');
@@ -191,7 +190,7 @@
       const cx = x0 + w * tg.u * 0.6 + w * 0.2, cy = y0 + h * tg.v * 0.6 + h * 0.2, s = Math.min(G.tw, G.th);
       const R = rand(tg.x + 40, tg.y + 40);
       g.save();
-      g.globalAlpha = tg.subtle ? (L.haze ? 0.22 : 0.32) : L.haze ? 0.62 : 1;
+      g.globalAlpha = tg.subtle ? (L.haze ? 0.48 : 0.62) : L.haze ? 0.78 : 1;
       if (tg.kind === 'dunes') {
         // Barchans: dark crescents with a lit slip face.
         for (let k = 0; k < 4; k++) {
@@ -260,19 +259,33 @@
       return off;
     }
 
+    function photoLowRes() {
+      const src = photo();
+      const key = `${src.width}x${src.height}`;
+      if (cache?.lowKey === key) return cache.lowCanvas;
+      const low = document.createElement('canvas');
+      low.width = cols * 6; low.height = rows * 6;
+      low.getContext('2d').drawImage(src, 0, 0, low.width, low.height);
+      cache.lowKey = key; cache.lowCanvas = low;
+      return low;
+    }
+
     function draw() {
       cv.fit();
       const g = cv.ctx, G = geo(), T = tally();
       g.clearRect(0, 0, cv.w, cv.h);
       g.drawImage(photo(), 0, 0, cv.w, cv.h);
+      const low = photoLowRes();
+      const sw = low.width / cols, sh = low.height / rows;
       const any = T.halves > 0;
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         const s = state[j * cols + i], x = i * G.tw, y = j * G.th;
-        if (!s && any) { g.fillStyle = 'rgba(17, 7, 31, 0.6)'; g.fillRect(x, y, G.tw, G.th); }
+        if (!s && any) { g.fillStyle = 'rgba(17, 7, 31, 0.62)'; g.fillRect(x, y, G.tw, G.th); }
         if (s === 2) {
-          g.save(); g.beginPath(); g.rect(x, y, G.tw, G.th); g.clip();
-          g.strokeStyle = 'rgba(155, 93, 229, 0.55)'; g.lineWidth = 2;
-          for (let k = -G.th; k < G.tw; k += 8) { g.beginPath(); g.moveTo(x + k, y + G.th); g.lineTo(x + k + G.th, y); g.stroke(); }
+          g.save();
+          g.imageSmoothingEnabled = false;
+          g.drawImage(low, i * sw, j * sh, sw, sh, x, y, G.tw, G.th);
+          g.imageSmoothingEnabled = true;
           g.restore();
         }
       }
@@ -290,15 +303,25 @@
       g.font = `700 ${Math.round(clamp(G.th * 0.2, 10, 13))}px ${C.heading}`; g.textBaseline = 'top'; g.textAlign = 'left';
       L.targets.forEach((tg, i) => {
         const k = T.kept[i], x = tg.x * G.tw, y = tg.y * G.th;
+        if (!done && !k && (tg.w > 1 || tg.h > 1)) {
+          let partial = false;
+          for (let jj = tg.y; jj < tg.y + tg.h; jj++) for (let ii = tg.x; ii < tg.x + tg.w; ii++) if (state[jj * cols + ii]) partial = true;
+          if (partial) {
+            g.save(); g.strokeStyle = 'rgba(252, 232, 166, 0.6)'; g.lineWidth = 2; g.setLineDash([4, 3]);
+            g.strokeRect(x + 3, y + 3, tg.w * G.tw - 6, tg.h * G.th - 6);
+            g.restore();
+          }
+        }
         if (done) {
           g.strokeStyle = k === 1 ? C.safe : k === 2 ? C.amethyst : C.coral; g.lineWidth = 3;
           g.strokeRect(x + 4, y + 4, tg.w * G.tw - 8, tg.h * G.th - 8);
         }
         if (k || done) {
-          const label = k ? `✓ ${k === 2 ? tg.lossyValue : tg.value}` : '✕';
+          const lossWarn = k === 2 && tg.fine;
+          const label = k ? (lossWarn ? `✓ ${tg.lossyValue} (-75%)` : `✓ ${k === 2 ? tg.lossyValue : tg.value}`) : '✕';
           const tw = g.measureText(label).width + 8;
           g.fillStyle = C.void; g.fillRect(x + 5, y + 5, tw, 17);
-          g.fillStyle = k === 1 ? C.safe : k === 2 ? C.amethyst : C.coral; g.fillText(label, x + 9, y + 7);
+          g.fillStyle = lossWarn ? C.coral : k === 1 ? C.safe : k === 2 ? C.amethyst : C.coral; g.fillText(label, x + 9, y + 7);
         }
       });
       if (cursor != null && !done) {
@@ -338,6 +361,10 @@
         return chip;
       }));
       const valid = T.halves <= L.budgetHalves && T.pts >= goal;
+      const wastePen = T.pts >= best && T.halves > sol.halves + 2 * P.waste ? 1 : 0;
+      const fills = !valid ? [0, 0, 0] : starFills(T.pts, [goal, goal + (best - goal) / 2, best], { top: best, penalty: wastePen, canFail: true });
+      const tone = T.halves > L.budgetHalves ? 'danger' : (!valid || wastePen) ? 'warn' : '';
+      host.starGauge(fills, `${T.pts}/${best} pts`, { tone });
       send.disabled = !host.active;
       send.classList.toggle('is-ready', valid && host.active);
       send.textContent = T.halves > L.budgetHalves ? t('overBtn') : T.pts < goal ? t('needBtn', { pts: T.pts, goal }) : t('sendBtn', { gb: U().decimal(gb(T.halves), 1), pts: T.pts });
@@ -365,7 +392,7 @@
       const i = tileAt(e);
       if (i < 0) return;
       e.preventDefault();
-      painting = state[i] === tool ? 0 : tool;
+      painting = state[i] === 0 ? tool : (L.lossy && tool === 1 && state[i] === 1) ? 2 : state[i] === tool ? 0 : tool;
       try { cv.node.setPointerCapture(e.pointerId); } catch { /* gone */ }
       cursor = null;
       if (apply(i, painting)) after();

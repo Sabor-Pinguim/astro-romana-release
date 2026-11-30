@@ -7,9 +7,11 @@
   'use strict';
 
   // Game-balance (feel), not measurements.
-  const DUO_REACH_M = 2.6; // another astronaut must be this close for a duo pose
+  const DUO_REACH_M = 3.0; // another astronaut must be this close for a duo pose
   const DUO_GLIDE_S = 0.45; // the partner slides into its spot over this time
-  const DUO_REQUEST_MS = 1500; // a duo request rides on the multiplayer poses for this long
+  const DUO_WINDOW_MS = 5000; // brief window for the partner to accept a duo pose
+  const DUO_ACCEPT_MS = 1600; // how long the accept signal rides on multiplayer poses
+  const DUO_LEARN_M = 6.0; // nearby players within this distance learn a duo pose
   const CAT_POSE_EVERY_S = [12, 24]; // the kittens strike a random pose this often (min, max)
   const CAT_POSE_MS = 3600; // one pose, as long as the astronaut clips
   const CAT_REACT_MS = 3200; // a kitten copies your wave, salute, action or walk for this long
@@ -171,6 +173,20 @@
     }
     /** Slides the player into partner b's spot (called by the player's step, before the body is placed). */
     function glidePlayer(dt) {
+      const now = Date.now();
+      if (activeOffer && now > activeOffer.expiresAt) {
+        activeOffer = null;
+        if (request?.phase === 'offer') request = null;
+        if (s.emote?.role === 'wait') end();
+      }
+      if (incomingOffer) {
+        const sender = world()?.avatars?.get(incomingOffer.from);
+        const far = !sender || Math.hypot(sender.pos.x - s.pos.x, sender.pos.z - s.pos.z) > DUO_LEARN_M;
+        if (now > incomingOffer.expiresAt || far || ctx.busy()) {
+          incomingOffer = null;
+          inviteBtn.hidden = true;
+        }
+      }
       if (!glide) return;
       if (s.emote?.role !== 'b') { glide = null; return; }
       glide.t += dt;
@@ -180,19 +196,68 @@
       s.bodyYaw = glide.from.yaw + wrap(glide.to.yaw - glide.from.yaw) * k;
       if (k >= 1) glide = null;
     }
-    // Multiplayer: a duo request rides on the requester's poses; whoever moves the partner answers it.
-    let request = null;
+    // Multiplayer: duo poses use a brief offer/accept window so both players strike the pose together.
+    let request = null, activeOffer = null, incomingOffer = null;
     const answered = new Set();
+    const inviteBtn = document.createElement('button');
+    inviteBtn.type = 'button';
+    inviteBtn.className = 'duo-invite';
+    inviteBtn.hidden = true;
+    $s('emote-wheel')?.parentElement?.append(inviteBtn);
+    function learnFromPlayer(kind, crewId) {
+      if (!POSE_BY_ID[kind]?.duo || learned.has(kind)) return;
+      learned.add(kind);
+      saveLearned(learned);
+      ctx.toast(t('emotes.learnedFromPlayer', { name: ctx.crewName(crewId), emote: label(kind) }));
+    }
+    function startDuoInitiator(kind) {
+      const w = world(), a = w?.avatar;
+      const action = a ? poseAction(a, `${kind}_a`) : null;
+      if (!a || !action) return;
+      end();
+      s.emote = { kind, role: 'a' };
+      a.emoteAction = action; action.reset().play();
+      if (s.mode === 'first') { s.emoteCam = true; ctx.setMode('third'); }
+      faceCamera(s.bodyYaw);
+      catsCopy(kind);
+    }
+    function acceptOffer() {
+      const offer = incomingOffer;
+      incomingOffer = null;
+      inviteBtn.hidden = true;
+      const a = world()?.avatar;
+      if (!offer || !a || Date.now() >= offer.expiresAt) return;
+      request = { phase: 'accept', k: offer.k, from: offer.from, w: a.id, n: offer.n, until: Date.now() + DUO_ACCEPT_MS };
+      joinAsPartner(offer);
+    }
+    inviteBtn.addEventListener('click', acceptOffer);
     function onRequest(d) {
-      if (!d || typeof d !== 'object' || !POSE_BY_ID[d.k]?.duo || ![d.x, d.z, d.yaw, d.n].every(Number.isFinite)) return;
-      const key = `${d.w}:${d.n}`;
+      if (!d || typeof d !== 'object' || !POSE_BY_ID[d.k]?.duo || !Number.isFinite(d.n)) return;
+      const phase = d.phase || 'offer';
+      const fromId = d.from || d.w;
+      const key = `${phase}:${fromId}:${d.w}:${d.n}`;
       if (answered.has(key)) return;
       answered.add(key);
       const w = world(), o = w?.avatars?.get(d.w);
-      if (!o) return;
+      if (phase === 'accept') {
+        if (activeOffer && activeOffer.n === d.n && ctx.driverOf(activeOffer.from) === 'me') {
+          activeOffer = null;
+          if (request?.phase === 'offer') request = null;
+          startDuoInitiator(d.k);
+        }
+        return;
+      }
+      if (!o || ![d.x, d.z, d.yaw].every(Number.isFinite)) return;
       const who = ctx.driverOf(d.w);
-      if (who === 'me') joinAsPartner(d);
-      else if (who === 'ai' && !partnerBusy(o)) startPartner(o, d.k, { x: d.x, z: d.z, yaw: d.yaw });
+      if (who === 'me') {
+        learnFromPlayer(d.k, fromId);
+        incomingOffer = { ...d, from: fromId, expiresAt: Date.now() + DUO_WINDOW_MS };
+        inviteBtn.textContent = `${POSE_BY_ID[d.k]?.icon || ''} ${t('emotes.duoInvite', { name: ctx.crewName(fromId), emote: label(d.k) })}`.trim();
+        inviteBtn.hidden = false;
+      } else if (who === 'ai' && !partnerBusy(o)) {
+        startPartner(o, d.k, { x: d.x, z: d.z, yaw: d.yaw });
+        request = { phase: 'accept', k: d.k, from: fromId, w: d.w, n: d.n, until: Date.now() + DUO_ACCEPT_MS };
+      }
     }
 
     // ---- The player's emotes ------------------------------------------------------------------------------------
@@ -206,12 +271,23 @@
     function play(kind) {
       const w = world(), a = w?.avatar;
       if (!a) return;
+      if (incomingOffer && incomingOffer.k === kind && Date.now() < incomingOffer.expiresAt) { acceptOffer(); return; }
       const pose = POSE_BY_ID[kind];
       let partner = null;
       if (pose?.duo) {
         partner = nearestPartner();
         if (!partner) { ctx.toast(t('emotes.needPartner', { name: label(kind) })); return; }
         if (partnerBusy(partner)) { ctx.toast(t('emotes.partnerBusy', { name: ctx.crewName(partner.id) })); return; }
+        if (ctx.driverOf(partner.id) === 'player') {
+          end();
+          const spot = partnerSpot(a, kind), now = Date.now(), expiresAt = now + DUO_WINDOW_MS;
+          activeOffer = { k: kind, from: a.id, w: partner.id, x: +spot.x.toFixed(2), z: +spot.z.toFixed(2), yaw: +spot.yaw.toFixed(3), n: now, expiresAt };
+          request = { phase: 'offer', k: kind, from: a.id, w: partner.id, x: activeOffer.x, z: activeOffer.z, yaw: activeOffer.yaw, n: now, until: expiresAt };
+          s.emote = { kind: 'wave', role: 'wait' };
+          a.emoteAction = a.wave; a.wave.reset().play();
+          ctx.toast(t('emotes.duoWaiting', { name: ctx.crewName(partner.id), emote: label(kind) }));
+          return;
+        }
       }
       end();
       if (kind === 'idle') return;
@@ -232,6 +308,8 @@
       catsCopy(kind);
     }
     function end() {
+      activeOffer = null;
+      if (request?.phase === 'offer') request = null;
       if (!s.emote) return;
       const a = world()?.avatar;
       if (a) for (const p of a.props) p.visible = false;
@@ -254,11 +332,19 @@
       return pose.duo ? `${kind}_${s.emote.role || 'a'}` : kind;
     }
     const aiAnim = o => (o.ai.state === 'pose' ? o.pose?.clip ?? 'idle' : o.ai.state);
-    const duoRequest = () => (request && Date.now() - request.n < DUO_REQUEST_MS ? request : null);
+    const duoRequest = () => {
+      if (!request || Date.now() >= request.until) return null;
+      const out = { ...request };
+      delete out.until;
+      return out;
+    };
     // Another screen's astronaut: play the pose clip it sends (others are handled by views.js).
     function remoteAnim(o, anim) {
       if (o.remotePose && o.remotePose.clip !== anim) { o.remotePose.action.stop(); o.remotePose = null; resetMorphs(o); }
       if (!isPoseClip(anim) || o.remotePose) return;
+      if (/^duo_\w+_[ab]$/.test(anim) && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) <= DUO_LEARN_M) {
+        learnFromPlayer(anim.slice(0, -2), o.id);
+      }
       const action = poseAction(o, anim);
       if (!action) return;
       o.action.stop(); o.wave.stop(); o.salute.stop();

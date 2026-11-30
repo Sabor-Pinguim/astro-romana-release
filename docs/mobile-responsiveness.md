@@ -146,6 +146,7 @@ Análise de como o `index.html` se comporta em celulares e do que mudar para o j
 
 - [ ] **Clipes do guia no modo toque:** os textos e botões já trocam entre teclado e toque (`web/input-mode.js`, chaves `_touch`), mas os GIFs do guia "?" ainda são só os de teclado. Falta gravar `npm run web:clips -- --input touch` (24 clipes × 3 idiomas, ~40 min), conferir as folhas de contato e ligar `TOUCH_CLIPS` em `web/minigame-guide.js`.
 - [ ] **Clipe `cockpit-landing`:** o piloto não chega mais ao minigame de descida, que agora só aparece numa emergência no passo 3 (`flight.emergencyStep`). O piloto precisa forçar essa emergência, ou o clipe deve sair do guia.
+- [ ] **Bordas e Wizard no mobile:** as bordas chanfradas (`clip-path`) e o wizard da Dra. Nancy Roman (`.wizard-dock` / `.chalkboard`, comprimido em `max-height: 104px` com scroll em paisagem e `36dvh` em retrato) ficam visualmente esquisitos no mobile e precisam de redesign dedicado.
 
 ## Decisões pendentes
 
