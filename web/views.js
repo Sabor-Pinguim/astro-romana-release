@@ -992,7 +992,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
 (async () => {
   const blueprint = document.querySelector('.blueprint'), ui = window.ASTRO;
   if (!ui) return;
-  const HULL = { booster: 'parts/structures/booster-thrust-section.glb', stage: 'parts/structures/stage-module.glb', cabin: 'parts/structures/crew-cabin.glb' };
+  const HULL = { booster: 'parts/structures/booster-thrust-section.glb', stage: 'parts/structures/stage-module.glb', habitat: 'parts/structures/service-habitat-mars.glb', cabin: 'parts/structures/crew-cabin.glb' };
   // Two versions of each hull: open here (the front half, node `Closed`, hidden so the bay shows) and closed
   // for outside views (launch pad), where the equipment is stowed inside and not loaded.
   const hullOf = async (file, closed) => {
@@ -1000,6 +1000,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     for (const n of ['Closed', 'Stowed_Front']) { const o = h.getObjectByName(n); if (o) o.visible = closed; }
     return h;
   };
+  const HABITAT_SLOTS = [[-.25, .18], [.25, .18], [-.25, .71], [.25, .71]]; // x, y on the service mini-habitat decks
   const CABIN_SLOTS = [[-.28, .24], [.28, .24], [-.28, .80], [.28, .80]]; // x, y on the enlarged cabin decks
   const GAP = .36, TANK_CAP = 3.2;
   const padMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: .8, depthWrite: false });
@@ -1057,6 +1058,20 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     g.userData.top = attach(hull, 'Attach_Top', 1);
     return g;
   }
+  // The service mini-habitat is mandatory in the planner (r.habitatId); the null check only guards odd inputs.
+  async function habitat(r, parts, closed = false) {
+    const file = parts[r.habitatId]?.file || HULL.habitat;
+    const mods = Array.isArray(r.habitat) ? r.habitat : [];
+    const g = new THREE.Group(), hull = await hullOf(file, closed);
+    g.userData.module = 'habitat'; g.add(hull);
+    for (let k = 0; k < (closed ? 0 : HABITAT_SLOTS.length); k++) {
+      const [x, y] = HABITAT_SLOTS[k], id = mods[k];
+      if (id && parts[id]?.file) { const e = await loadGLB(parts[id].file); e.scale.setScalar(.58); e.position.set(x, y, 0); g.add(e); }
+      else { const m = mountPoint(.09, { module: 'habitat' }); m.position.set(x, y + .01, 0); g.add(m); }
+    }
+    g.userData.top = attach(hull, 'Attach_Top', 1.40);
+    return g;
+  }
   async function cabin(r, parts, closed = false) {
     const g = new THREE.Group();
     g.userData.module = 'cabin'; g.add(await hullOf(HULL.cabin, closed));
@@ -1066,6 +1081,8 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       else { const m = mountPoint(.09, { module: 'cabin' }); m.position.set(x, y + .01, 0); g.add(m); }
     }
     g.userData.top = new THREE.Box3().setFromObject(g).max.y;
+    // The docking hatch face (Attach_Dock): where the cabin mates nose-first once its abort tower is jettisoned.
+    g.userData.dock = g.getObjectByName('Attach_Dock')?.position.y ?? g.userData.top * .78;
     return g;
   }
 
@@ -1073,18 +1090,27 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   // mounting points or selection rings. Exposed even if the planner's own WebGL view cannot initialize.
   window.ASTRO_BUILD_ROCKET = async (vehicle) => {
     const data = ui.data(), parts = data?.parts || {}, r = vehicle?.assembly ?? ui.state.rocket;
-    const groups = await Promise.all([...(vehicle?.boosterDetached ? [] : [booster(r, parts)]), ...r.stages.map((_, i) => stage(r, i, parts, true)), cabin(r, parts, true)]);
+    const groups = await Promise.all([...(vehicle?.boosterDetached ? [] : [booster(r, parts)]), ...r.stages.map((_, i) => stage(r, i, parts, true)), ...(r.habitatId ? [habitat(r, parts, true)] : []), cabin(r, parts, true)]);
     const rocket = new THREE.Group();
     let y = 0;
     for (const g of groups) {
       g.traverse(o => { if (o.userData.pulse) o.visible = false; });
       g.position.y = y; rocket.add(g); y += g.userData.top;
     }
-    const cab = groups[groups.length - 1], mark = cab.getObjectByName('View_Window') ?? new THREE.Object3D(); // the pilot's windows
+    // The launch escape tower is jettisoned with the ascent, as on Apollo. After the Apollo-style transposition
+    // (cabinDock cutscene) the cabin rides nose-down on the mini-habitat, docking hatch on its top port.
+    const cab = groups[groups.length - 1];
+    const tower = cab.getObjectByName('Abort_Tower');
+    if (tower && vehicle?.boosterDetached) tower.visible = false;
+    if (vehicle?.transposed && r.habitatId) {
+      cab.rotation.x = Math.PI; cab.position.y += cab.userData.dock;
+      y += cab.userData.dock - cab.userData.top;
+    }
+    const mark = cab.getObjectByName('View_Window') ?? new THREE.Object3D(); // the pilot's windows
     if (!mark.parent) { mark.position.y = cab.userData.top / 2; cab.add(mark); }
     rocket.updateMatrixWorld(true);
     const minY = new THREE.Box3().setFromObject(rocket).min.y;
-    rocket.userData = { height: y, minY, cabin: mark, cabinMid: cab.position.y + cab.userData.top / 2 };
+    rocket.userData = { height: y, minY, cabin: mark, cabinMid: y - cab.userData.top / 2 };
     return rocket;
   };
 
@@ -1133,16 +1159,17 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (next === key) return;
     key = next;
     const id = ++build;
-    const groups = await Promise.all([booster(r, data.parts), ...r.stages.map((_, i) => stage(r, i, data.parts)), cabin(r, data.parts)]);
+    const groups = await Promise.all([booster(r, data.parts), ...r.stages.map((_, i) => stage(r, i, data.parts)), ...(r.habitatId ? [habitat(r, data.parts)] : []), cabin(r, data.parts)]);
     if (id !== build) return;
     stack.clear(); layout = []; gaps = [];
     let y = 0;
     groups.forEach((g, i) => {
-      if (i > 0) { gaps.push({ insert: i - 1, y: y + GAP / 2 }); y += GAP; }
+      // A "+" inserts a middle stage below this module; none between the mini-habitat and the cabin above it.
+      if (i > 0) { if (!(g.userData.module === 'cabin' && groups[i - 1].userData.module === 'habitat')) gaps.push({ insert: i - 1, y: y + GAP / 2 }); y += GAP; }
       g.position.y = y; stack.add(g);
       const top = g.userData.top;
       layout.push({ key: g.userData.module, mid: y + top / 2, height: top });
-      if (g.userData.module === selected) { const ringR = g.userData.module === 'cabin' ? .86 : .66; [0, top].forEach(h => { const p = polygon(ringR, 12, selMat); p.position.y = y + h; stack.add(p); }); }
+      if (g.userData.module === selected) { const ringR = g.userData.module === 'cabin' ? .86 : g.userData.module === 'habitat' ? .76 : .66; [0, top].forEach(h => { const p = polygon(ringR, 12, selMat); p.position.y = y + h; stack.add(p); }); }
       y += top;
     });
     const box = new THREE.Box3().setFromObject(stack), size = box.getSize(new THREE.Vector3());
@@ -1231,7 +1258,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const host = document.getElementById('orbital-dock-scene');
     if (!host) return;
     document.body.append(host);
-    let view, earth, ship, tanker, collar, plume, jets = [], state, wasActive = false, unavailable = false;
+    let view, earth, ship, tanker, collar, plume, jets = [], state, wasActive = false;
     let captureAt = 0, departureAt = 0, pulseUntil = 0, lastInput = '';
     const orbitEye = new THREE.Vector3(0, 1.2, 10.5), orbitLook = new THREE.Vector3(0, .15, 0);
     const cabinFocus = new THREE.Vector3(), cabinEye = new THREE.Vector3(), cameraLook = new THREE.Vector3();
@@ -1273,6 +1300,21 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       }
       return g;
     }
+    // Aft-docking adapter on the tanker's capture collar: a flared ring out to the ship's diameter, an open shroud
+    // over its engine bells, a seating rim and two propellant lines (oxidizer and fuel) along the outside.
+    function fitAftAdapter({ radius, length }) {
+      const shroudMat = new THREE.MeshStandardMaterial({ color: 0x81929e, flatShading: true, roughness: .6, metalness: .55, side: THREE.DoubleSide });
+      const ad = new THREE.Group();
+      collar.children.forEach(c => { c.visible = false; }); // the small probe ring gives way to the adapter
+      piece(ad, new THREE.CylinderGeometry(radius, .3, .12, 12), steel, .02, 0, 0, 0, 0, -Math.PI / 2);
+      piece(ad, new THREE.CylinderGeometry(radius, radius, length, 12, 1, true), shroudMat, .08 + length / 2 - .04, 0, 0, 0, 0, Math.PI / 2);
+      piece(ad, new THREE.TorusGeometry(radius, .035, 5, 12), foil, .04 + length, 0, 0, 0, Math.PI / 2);
+      for (const [s, color] of [[1, 0x1fa2ff], [-1, 0xf59e0b]]) {
+        piece(ad, new THREE.BoxGeometry(length + .5, .05, .05), glow(color), (length + .5) / 2 - .45, s * (radius + .05), 0);
+        piece(ad, new THREE.BoxGeometry(.1, .1, .1), steel, .04 + length - .05, s * (radius + .05), 0);
+      }
+      collar.add(ad);
+    }
     async function makeShip() {
       const built = await window.ASTRO_BUILD_ROCKET(state.vehicle);
       if (!built) return null;
@@ -1282,14 +1324,29 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       built.position.sub(center);
       const body = new THREE.Group();
       body.scale.setScalar(4.8 / Math.max(size.y, .01));
-      body.rotation.z = Math.PI / 2;
+      // Transposed (the cabin nose-down on the mini-habitat, after the Apollo-style docking): the tanker docks at the
+      // engine end, where the propellant goes, and the departure burn pushes the ship away cabin first.
+      const aftDock = !!(state.vehicle?.transposed && state.vehicle?.assembly?.habitatId);
+      body.rotation.z = aftDock ? -Math.PI / 2 : Math.PI / 2;
       body.add(built);
       model.add(body);
       body.updateMatrixWorld(true);
       const dockFace = new THREE.Box3().setFromObject(body);
       model.userData.dockX = 1.55 - 1.75 - dockFace.min.x;
-      model.userData.cabinFocus = new THREE.Vector3(dockFace.min.x + .35, 0, 0);
-      plume = piece(model, new THREE.ConeGeometry(.16, .65, 6), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: .7 }), dockFace.max.x + .26, 0, 0, 0, 0, -Math.PI / 2);
+      if (aftDock) {
+        // Aft docking: the tanker's adapter seats on the hull's aft skirt (built y = 0, the bottom of the lowest
+        // stage) and shrouds the engine bells, the way the propellant couplers sit by the engines.
+        model.updateMatrixWorld(true);
+        const skirt = built.localToWorld(new THREE.Vector3(0, 0, 0)).x;
+        const low = new THREE.Box3().setFromObject(built.children[0]), lowSize = low.getSize(new THREE.Vector3());
+        const radius = Math.min(.62, Math.max(.3, Math.min(lowSize.y, lowSize.z) / 2 * .96));
+        const length = Math.max(.12, skirt - dockFace.min.x + .05);
+        model.userData.aft = { radius, length };
+        model.userData.dockX = 1.55 - 1.75 + .04 + length - skirt; // the adapter's rim, .04 past the collar
+      }
+      model.userData.cabinFocus = new THREE.Vector3(aftDock ? dockFace.max.x - .35 : dockFace.min.x + .35, 0, 0);
+      plume = piece(model, new THREE.ConeGeometry(.16, .65, 6), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: .7 }),
+        aftDock ? dockFace.min.x - .26 : dockFace.max.x + .26, 0, 0, 0, 0, aftDock ? Math.PI / 2 : -Math.PI / 2);
       plume.visible = false;
       for (const s of [-1, 1]) {
         const jet = piece(model, new THREE.ConeGeometry(.05, .22, 5), new THREE.MeshBasicMaterial({ color: 0xa4e9ff, transparent: true, opacity: .75 }), .65, s * .2, 0, 0, 0, s * Math.PI / 2);
@@ -1314,10 +1371,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       ship = null; earth = null; jets = [];
       host.classList.remove('has-docking-model');
       view = makeView(host, { fov: 38 });
-      if (!view) {
-        unavailable = true;
-        return;
-      }
+      if (!view) return;
       view.renderer.domElement.classList.add('orbital-dock-canvas');
       stars(view.scene);
       tanker = makeTanker(); tanker.position.set(-1.75, .35, 0); view.scene.add(tanker);
@@ -1325,6 +1379,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const builtShip = await makeShip();
       if (view !== currentView) return;
       ship = builtShip;
+      if (ship?.userData.aft) fitAftAdapter(ship.userData.aft);
       if (ship) view.scene.add(ship);
       if (ship) host.classList.add('has-docking-model');
       view.camera.position.copy(orbitEye); view.camera.lookAt(orbitLook);
@@ -1334,7 +1389,6 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const box = new THREE.Box3().setFromObject(model), scale = 12 / Math.max(box.getSize(new THREE.Vector3()).y / 2, .01);
       model.scale.setScalar(scale); model.position.sub(box.getCenter(new THREE.Vector3()).multiplyScalar(scale));
       earth = new THREE.Group(); earth.add(model); earth.position.set(0, -13.6, -5.5); view.scene.add(earth);
-      view.camera.position.set(0, 1.2, 10.5); view.camera.lookAt(0, .15, 0);
     }
     function frame(now, currentView) {
       if (view !== currentView) return;
@@ -1349,6 +1403,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const dt = Math.min(.05, (now - lastFrame) / 1000);
       lastFrame = now;
       if (host.hidden || !ship || !state) return;
+      if (!view.width || !view.height) view.syncSize();
       const g = state.docking;
       const refuel = state.cutscene?.kind === 'refuel' ? state.cutscene : null;
       const emergencyApproach = state.orbitalEmergency;
@@ -1363,7 +1418,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const approachGap = 1.75 * (1 - THREE.MathUtils.smoothstep(2.4, 0, 4));
       const gap = manual ? approachGap * (1 - state.progress / 65) : 1.75 * (1 - progress);
       const relative = state.docked ? .05 * (1 - soft) : gap;
-      shipTarget.set(ship.userData.dockX + relative + (state.docked ? .04 * Math.sin(soft * Math.PI) : 0),
+      // Aft docking: the tanker is the chaser and closes the gap (NASA's ship-to-ship plan); the ship holds, so it never
+      // backs in. Otherwise the ship flies in nose-first.
+      const aft = !!ship.userData.aft;
+      if (aft && !departureAt) tanker.position.x = -1.75 - relative;
+      shipTarget.set(ship.userData.dockX + (aft ? 0 : relative) + (state.docked ? .04 * Math.sin(soft * Math.PI) : 0),
         .35 + (state.docked ? 0 : manual ? manual.y * .3 : (g?.value?.[0] || 0) * .075),
         state.docked ? 0 : manual ? manual.x * .3 : (g?.value?.[1] || 0) * .075);
       if (manual && !reduce) ship.position.lerp(shipTarget, 1 - Math.exp(-14 * dt));
@@ -1407,7 +1466,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       if (host.parentElement !== parent) parent.append(host);
       host.classList.toggle('in-refuel-cutscene', !!refuel);
       host.hidden = !active;
-      if (unavailable) document.getElementById('docking-monitor')?.toggleAttribute('hidden', emergency?.stage !== 'control');
+      if (!active && view) {
+        view.dispose();
+        view = null; tanker = null; ship = null; earth = null; shipKey = '';
+        host.classList.remove('has-docking-model');
+      }
       host.classList.toggle('is-zooming', !spectator && emergency?.stage === 'zoom');
       const warning = document.getElementById('orbital-emergency');
       if (warning) warning.hidden = !active || spectator || !manualIntro || emergency.stage === 'approach';
@@ -1418,7 +1481,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         if (warning?.getAttribute('aria-label') !== full.join('')) warning?.setAttribute('aria-label', full.join(''));
         message.textContent = full.slice(0, reduce ? full.length : Math.floor((emergency.elapsed || 0) * 38)).join('');
       }
-      if (active && !wasActive && !unavailable) { captureAt = 0; departureAt = 0; tanker && (tanker.position.x = -1.75); void start(); }
+      if (active && !wasActive) { captureAt = 0; departureAt = 0; tanker && (tanker.position.x = -1.75); start().catch(err => console.warn('Orbital dock 3D fallback:', err)); }
       wasActive = active;
       const label = document.getElementById('orbital-dock-status');
       if (label) label.hidden = !!refuel || (!spectator && ['warning', 'zoom'].includes(emergency?.stage));
@@ -1472,7 +1535,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       return new THREE.CatmullRomCurve3(pts);
     })();
     let ascentHasBooster = true;
-    let stackGroups = [], stackBottoms = [], stackHeight = 1, flameGrp = null, dropped = null;
+    let stackGroups = [], stackBottoms = [], stackHeight = 1, flameGrp = null, dropped = null, landingOrbiter = null;
     const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), rollQ = new THREE.Quaternion();
     const AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_Z = new THREE.Vector3(0, 0, 1);
     // Engine flame pointing down (−Y) from y = 0, unlit: an amber outer cone drawn normally, so it still reads over the
@@ -1680,8 +1743,89 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       return group;
     }
 
+    // Apollo-style transposition and docking ('cabinDock'): the crew cabin backs off the top of the stack, pitches
+    // 180° and comes back nose-first onto the service mini-habitat's top port, where it rides for the rest of the
+    // trip (vehicle.transposed). Stack-local units: +Y along the stack, cabin on top; the group lies across the frame.
+    let dock = null;
+    const DOCK = { sepEnd: 0.26, flipEnd: 0.52, contact: 0.8, flashFor: 0.12 }; // fractions of the cutscene
+    const DOCK_POS = new THREE.Vector3(0, 0.6, 0.4);
+    function buildTransposition(scene, groups) {
+      const orbiterGroups = groups.slice(0, -1);
+      cabinGrp = groups[groups.length - 1];
+      upperGrp = new THREE.Group();
+      let oy = 0;
+      orbiterGroups.forEach(g => { g.position.y = oy; upperGrp.add(g); oy += g.userData.top || 1; });
+      const cabH = cabinGrp.userData.top || 1;
+      cabinGrp.rotation.set(0, 0, 0);
+      cabinGrp.position.set(0, -cabH / 2, 0);
+      const size = new THREE.Box3().setFromObject(cabinGrp).getSize(new THREE.Vector3());
+      const r = Math.max(size.x, size.z) / 2;
+      // Far enough that the cabin's corners clear the habitat while it turns.
+      const sep = Math.max(cabH * 0.8, Math.hypot(r, cabH / 2) - cabH / 2 + 0.35);
+      const pivot = new THREE.Group();
+      pivot.add(cabinGrp);
+      upperGrp.add(pivot);
+      // RCS puffs in the cabin's own frame: aft (−Y), fore (+Y) and lateral (±X) pairs.
+      const puffMat = new THREE.MeshBasicMaterial({ color: 0xa4e9ff, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
+      const puff = (x, y, rz) => { const m = new THREE.Mesh(new THREE.ConeGeometry(.06, .3, 5), puffMat); m.position.set(x, y, 0); m.rotation.z = rz; m.visible = false; cabinGrp.add(m); return m; };
+      const puffs = {
+        aft: [puff(-r * .8, cabH * .2, Math.PI), puff(r * .8, cabH * .2, Math.PI)],
+        fore: [puff(-r * .55, cabH * .85, 0), puff(r * .55, cabH * .85, 0)],
+        side: [puff(-r - .1, cabH * .55, Math.PI / 2), puff(r + .1, cabH * .55, -Math.PI / 2)],
+      };
+      // Latch flash on the habitat's top port.
+      const flash = new THREE.Mesh(new THREE.RingGeometry(.32, .44, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf2a900, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      flash.rotation.x = Math.PI / 2;
+      flash.position.y = oy;
+      upperGrp.add(flash);
+      // Centre the docked stack (orbiter + cabin) on the group's origin.
+      const shift = -(oy + cabH) / 2;
+      // Pivot heights: upright on the stack (base on the habitat's top), then docked nose-down by the hatch.
+      const dockH = cabinGrp.userData.dock ?? cabH;
+      pivot.position.y = oy + cabH / 2;
+      upperGrp.children.forEach(c => { c.position.y += shift; });
+      upperGrp.scale.setScalar(Math.min(0.5, 4.2 / (oy + cabH + sep)));
+      upperGrp.rotation.set(0.12, 0.18, -Math.PI / 2);
+      upperGrp.position.copy(DOCK_POS);
+      scene.add(upperGrp);
+      stackGroups = []; stackBottoms = []; stackHeight = 1;
+      dock = { pivot, start: pivot.position.y, end: oy + dockH - cabH / 2 + shift, sep, puffs, flash };
+    }
+    function transposition(p, elapsed) {
+      const ss = THREE.MathUtils.smoothstep, on = (a, b) => p >= a && p < b;
+      let k = 0;
+      if (dock && upperGrp) {
+        const out = ss(p, 0.04, DOCK.sepEnd), flip = ss(p, DOCK.sepEnd, DOCK.flipEnd), back = ss(p, DOCK.flipEnd, DOCK.contact);
+        // A slight sideways arc while it turns, so it reads as a pitch manoeuvre and not a spin in place.
+        dock.pivot.position.set(Math.sin(flip * Math.PI) * dock.sep * 0.25, dock.start + (dock.end - dock.start) * back + dock.sep * (out - back), 0);
+        dock.pivot.rotation.z = flip * Math.PI;
+        const jolt = p > DOCK.contact ? Math.sin(Math.min(1, (p - DOCK.contact) / 0.08) * Math.PI) * 0.03 : 0;
+        upperGrp.position.set(DOCK_POS.x + jolt, DOCK_POS.y + (reduce ? 0 : Math.sin(elapsed * 0.6) * 0.02), DOCK_POS.z);
+        const flick = reduce ? 1 : 0.75 + 0.25 * Math.sin(elapsed * 40);
+        // Cabin frame: moving away is +Y (exhaust aft), braking −Y (exhaust fore); after the flip the approach is
+        // nose-first, +Y again.
+        const fire = { aft: on(0.02, 0.1) || on(DOCK.flipEnd + 0.01, DOCK.flipEnd + 0.08), fore: on(DOCK.sepEnd - 0.08, DOCK.sepEnd - 0.01) || on(DOCK.contact - 0.08, DOCK.contact - 0.01), side: on(DOCK.sepEnd + 0.01, DOCK.sepEnd + 0.07) || on(DOCK.flipEnd - 0.07, DOCK.flipEnd - 0.01) };
+        for (const [kind, list] of Object.entries(dock.puffs)) for (const m of list) { m.visible = fire[kind]; m.scale.set(1, flick, 1); }
+        const f = (p - DOCK.contact) / DOCK.flashFor;
+        dock.flash.material.opacity = f >= 0 && f <= 1 ? (1 - f) * 0.9 : 0;
+        dock.flash.scale.setScalar(1 + Math.max(0, Math.min(1, f)) * 1.6);
+        k = reduce ? 0 : ss(p, DOCK.flipEnd, 1) * 0.45; // the camera closes in for the docking
+        if (k) {
+          dock.flash.getWorldPosition(lookEnd);
+          camEnd.set(lookEnd.x, lookEnd.y + 0.3, lookEnd.z + 6);
+        }
+      }
+      curCam.lerpVectors(camStart, camEnd, k);
+      curLook.lerpVectors(lookStart, lookEnd, k);
+      mView.camera.position.copy(curCam);
+      mView.camera.lookAt(curLook);
+    }
+
     async function populateRocket(scene, vehicle) {
       if (upperGrp) { scene.remove(upperGrp); upperGrp = null; }
+      dock = null;
+      if (landingOrbiter) { scene.remove(landingOrbiter); landingOrbiter = null; }
       if (dropped) { dropped.obj.parent?.remove(dropped.obj); dropped = null; }
       cabinGrp = null; flameGrp = null;
       signalRings = [];
@@ -1689,11 +1833,49 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       if (scene !== mView?.scene) return;
       const groups = [...built.children];
 
+      // On Mars arrival ('landing'), the service mini-habitat (and any remaining orbital stages) stays in orbit
+      // while only the crew-cabin lander detaches for atmospheric entry and landing (EDL).
+      // In Earth orbit ('cabinDock'), the crew-cabin approaches and docks onto the service mini-habitat.
+      if (mKind === 'cabinDock' && groups.length > 1) { buildTransposition(scene, groups); return; }
+      if (mKind === 'landing' && groups.length > 1) {
+        const orbiterGroups = groups.slice(0, -1);
+        cabinGrp = groups[groups.length - 1];
+        let oy = 0;
+        landingOrbiter = new THREE.Group();
+        orbiterGroups.forEach(g => { const top = g.userData.top || 1; g.position.y = oy; landingOrbiter.add(g); oy += top; });
+        orbiterGroups.forEach(g => { g.position.y -= oy / 2; });
+        const cabH = cabinGrp.userData.top || 1;
+        upperGrp = new THREE.Group();
+        // After the Apollo-style transposition the cabin rode nose-down on the habitat: it turns back upright here,
+        // heat shield first, for the entry.
+        cabinGrp.rotation.set(0, 0, 0);
+        cabinGrp.position.y = -cabH / 2;
+        upperGrp.add(cabinGrp);
+        const totalH = Math.max(1e-3, oy + cabH);
+        const scale = Math.min(0.24, 2.5 / totalH);
+        landingOrbiter.scale.setScalar(scale);
+        upperGrp.scale.setScalar(scale);
+        landingOrbiter.rotation.set(0.18, -0.55, -1.18);
+        upperGrp.rotation.set(0.18, -0.55, -1.18);
+        // Both start where they were docked: the orbiter below, the cabin right above it along the stack axis.
+        const axis = new THREE.Vector3(0, 1, 0).applyEuler(landingOrbiter.rotation).multiplyScalar(scale);
+        landingOrbiter.userData.start = new THREE.Vector3(-2.8, 1.6, 0.4).addScaledVector(axis, -cabH / 2);
+        upperGrp.userData.start = new THREE.Vector3(-2.8, 1.6, 0.4).addScaledVector(axis, oy / 2);
+        landingOrbiter.position.copy(landingOrbiter.userData.start);
+        upperGrp.position.copy(upperGrp.userData.start);
+        scene.add(landingOrbiter);
+        stackGroups = [cabinGrp]; stackHeight = Math.max(1e-3, cabH);
+        stackBottoms = [0];
+        scene.add(upperGrp);
+        return;
+      }
+
       upperGrp = new THREE.Group();
       let y = 0;
       groups.forEach(g => {
-        const top = g.userData.top || 1;
-        g.position.y = y;
+        // A cabin turned nose-down (transposed) hangs from its docking hatch.
+        const flipped = Math.abs(g.rotation.x) > 1, top = (flipped ? g.userData.dock : g.userData.top) || 1;
+        g.position.y = y + (flipped ? top : 0);
         upperGrp.add(g);
         y += top;
       });
@@ -1710,7 +1892,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const scale = Math.min(0.24, 2.5 / Math.max(1, y));
       upperGrp.scale.setScalar(scale);
       upperGrp.position.set(-1.45, 0.62, 0.4);
-      upperGrp.rotation.set(0.18, -0.55, -1.18);
+      // Mars arrival: broadside, nose toward Mars (on the right) and turned a little to the camera, so the whole ship
+      // reads from the side instead of showing its forward end (the transposed cabin's heat shield) head-on.
+      upperGrp.userData.rx = mKind === 'mars' ? 0.12 : 0.18;
+      if (mKind === 'mars') upperGrp.rotation.set(0.12, -0.3, -1.42);
+      else upperGrp.rotation.set(0.18, -0.55, -1.18);
 
       // Pulsing telemetry signal rings radiating from the nose/cabin
       for (let i = 0; i < 4; i++) {
@@ -1763,10 +1949,19 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         if (upperGrp) upperGrp.position.set(-3 + travel * 1.35, 0.56, 0.4);
         mView.camera.position.copy(camStart);
         mView.camera.lookAt(lookStart);
+      } else if (mKind === 'cabinDock') {
+        if (earthGrp) earthGrp.rotation.y = -1.15 + elapsed * 0.035;
+        transposition(p, elapsed);
       } else if (mKind === 'landing') {
         if (marsMesh) marsMesh.rotation.y = elapsed * 0.035;
-        if (upperGrp) {
-          upperGrp.position.set(-2.8 + p * 3.5, 1.6 - p * 2.1, 0.4);
+        if (landingOrbiter?.userData.start) {
+          const s = landingOrbiter.userData.start;
+          landingOrbiter.position.set(s.x - p * 0.45, s.y + p * 0.35, s.z);
+          landingOrbiter.rotation.y = -0.55 + p * 0.15;
+        }
+        if (upperGrp?.userData.start) {
+          const s = upperGrp.userData.start;
+          upperGrp.position.set(s.x + p * (0.7 - s.x), s.y + p * (-0.5 - s.y), s.z);
           upperGrp.rotation.z = -1.18 * (1 - p);
           upperGrp.rotation.x = 0.18 * (1 - p);
         }
@@ -1778,23 +1973,25 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         if (upperGrp) {
           upperGrp.position.x = -1.65 + arrival * 0.32;
           upperGrp.position.y = 0.56 + Math.sin(elapsed * 1.4) * 0.04 + arrival * 0.08;
-          upperGrp.rotation.x = 0.18 + Math.sin(elapsed * 0.9) * 0.05;
+          upperGrp.rotation.x = (upperGrp.userData.rx ?? 0.18) + Math.sin(elapsed * 0.9) * 0.05;
         }
         for (const ring of signalRings) {
           const ph = (ring.userData.phase + elapsed * 0.65) % 1;
-          const sc = 1 + ph * 8.5;
+          const sc = 1 + ph * (mKind === 'mars' ? 4 : 8.5); // smaller on the Mars arrival close-up
           ring.scale.setScalar(sc);
           ring.position.y = (ring.userData.baseY ?? (ring.userData.baseY = ring.position.y)) + ph * 1.8;
           ring.material.opacity = (1 - ph) * 0.85;
         }
-        // Stop outside the cabin exterior so the camera never clips into the hollow model.
+        // Frame the whole ship (its modules, not the signal rings) from the front-left and a little above, far enough
+        // to fit it with room, and aim a bit past it so Mars stays in view on the right.
         if (upperGrp) {
           upperGrp.updateWorldMatrix(true, true);
-          cabinBounds.setFromObject(cabinGrp || upperGrp);
+          cabinBounds.makeEmpty();
+          (stackGroups.length ? stackGroups : [cabinGrp || upperGrp]).forEach(g => cabinBounds.expandByObject(g));
           cabinBounds.getCenter(lookEnd);
-          const cabinSize = cabinBounds.getSize(curLook);
-          const standoff = Math.max(1.35, Math.max(cabinSize.x, cabinSize.y, cabinSize.z) * 2.1);
-          camEnd.set(lookEnd.x, lookEnd.y + 0.08, cabinBounds.max.z + standoff);
+          const shipSize = cabinBounds.getSize(curLook), span = Math.max(shipSize.x, shipSize.y, shipSize.z);
+          camEnd.set(-0.5, 0.32, 1).normalize().multiplyScalar(Math.max(1.8, span * 2.7) * Math.max(1, 1.6 / (mView.camera.aspect || 1.6))).add(lookEnd); // narrow screens back off
+          lookEnd.x += span * 0.18;
         }
         const zRaw = Math.max(0, Math.min(1, (arrival - 0.35) / 0.65));
         const zEase = reduce ? zRaw : zRaw * zRaw * (3 - 2 * zRaw);
@@ -1813,7 +2010,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         cancelAnimationFrame(mRaf);
         mView?.dispose?.();
         host.classList.remove('is-3d');
-        mView = null; earthGrp = null; marsSystem = null; upperGrp = null; cabinGrp = null;
+        mView = null; earthGrp = null; marsSystem = null; upperGrp = null; landingOrbiter = null; cabinGrp = null; dock = null;
         flameGrp = null; dropped = null; stackGroups = [];
         return;
       }
@@ -1838,15 +2035,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         if (marsSystem) marsSystem.visible = false;
         if (upperGrp) upperGrp.visible = false;
       } else {
-        if (mKind === 'earthTransfer') await ensureEarth(mView.scene);
+        const earthScene = mKind === 'earthTransfer' || mKind === 'cabinDock';
+        if (earthScene) await ensureEarth(mView.scene);
         if (!mActive || mView !== sceneView) return;
-        if (earthGrp) earthGrp.visible = mKind === 'earthTransfer';
-        if (marsSystem) marsSystem.visible = mKind !== 'earthTransfer';
+        if (earthGrp) earthGrp.visible = earthScene;
+        if (marsSystem) marsSystem.visible = !earthScene;
         if (marsSystem) marsSystem.scale.setScalar(mKind === 'mars' ? 0.18 : 1);
         await populateRocket(mView.scene, e.detail.vehicle);
         if (mView !== sceneView) return;
         if (upperGrp) upperGrp.visible = true;
-        if (mKind === 'landing' || mKind === 'earthTransfer') signalRings.forEach(ring => { ring.visible = false; });
+        if (mKind === 'landing' || earthScene) signalRings.forEach(ring => { ring.visible = false; });
       }
       if (!mActive) return;
       mStart = sceneStart;

@@ -158,12 +158,15 @@
   .mg-list{flex:1 1 0;min-height:60px;max-height:100%;overflow-y:auto}
 }
 @media (max-width:640px){
+  .mg,.mg-body{height:auto}
+  .mg-list{flex:0 1 auto;max-height:40dvh}
   .mg-meters{grid-template-columns:1fr}
   .mg-grid{width:min(100%,44dvh,calc(var(--cols) * 44px))}
 }
 @media (max-height:500px) and (orientation:landscape){
   #minigame-dialog .minigame-topbar h3,#dev-exp-dialog .minigame-topbar h3{font-size:1rem;line-height:1.05}
   .mg-canvas{max-height:36dvh;object-fit:contain}
+  .mg-body[style*="grid"],dialog[data-exp] .mg-body .mg-canvas{max-height:56dvh}
   .mg-grid{width:min(100%,38dvh,calc(var(--cols) * 32px))}
   .mg-meters{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
   .mg-gauge{height:22px}
@@ -178,7 +181,7 @@
 /* Mars orbit stage in the cockpit (web/app.js, renderOrbitCard; docs/experiments-implementation.md §4.5).
    The flight stepper gains a fifth item, "Mars orbit", between orbital docking and the landing. */
 .flight-stepper,#cockpit .flight-stepper{grid-template-columns:repeat(5,minmax(0,1fr))}
-.flight-stepper.cutscene-stepper,#cockpit .cutscene-stepper{grid-template-columns:repeat(4,minmax(0,1fr));justify-content:center}
+.flight-stepper.cutscene-stepper,#cockpit .cutscene-stepper{grid-template-columns:repeat(5,minmax(0,1fr));justify-content:center}
 .orbit-exp-list{display:grid;gap:5px}
 .orbit-exp{--crew:var(--amethyst);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:.5rem .7rem .4rem;background:linear-gradient(112deg,var(--f3) 0 24%,var(--f2) 24%);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);box-shadow:inset 3px 0 0 var(--crew)}
 .orbit-exp-name{display:grid;gap:2px;min-width:0}

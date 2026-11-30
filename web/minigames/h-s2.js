@@ -215,8 +215,7 @@
       void: tok('--bg-void', '#11071F'), viewport: tok('--bg-viewport', '#17183B'), f3: tok('--f3', '#24143a'),
       heading: tok('--heading', '"Chakra Petch", sans-serif'),
     };
-    const narrow = (host.body.clientWidth || 600) < 520, short = (window.innerHeight || 800) < 520;
-    const cv = ui.canvas(narrow ? NARROW : short ? SHORT : WIDE, 'hs2-canvas');
+    const cv = ui.canvas((w, vp) => (vp.w < 520 ? NARROW : vp.h < 520 ? SHORT : WIDE), 'hs2-canvas');
     cv.node.setAttribute('role', 'img');
     cv.node.tabIndex = 0;
 

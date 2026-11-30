@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-27T13:52:54.047Z",
+  "generatedAt": "2026-11-30T03:40:31.050Z",
   "generator": "tools/modeling/build-parts.mjs",
   "conventions": {
     "units": "meters",
@@ -279,8 +279,10 @@
     "minUpperStageTwr": 0.3,
     "maxInternalStages": 7,
     "cabinModuleSlots": 4,
+    "serviceHabitatSlots": 4,
+    "maxLandingMassKg": 3800,
     "mandatoryOrbitalRefuelingForMars": true,
-    "note": "g0 and Mars gravity are real (NIST / NSSDCA); budget and TWR thresholds are game-balance for Phase 3–5. minUpperStageTwr: vacuum thrust-to-weight an upper stage needs at ignition to keep climbing (game-balance, est. from Centaur-class upper stages at ~0.3–0.4)."
+    "note": "g0 and Mars gravity are real (NIST / NSSDCA); budget and TWR thresholds are game-balance for Phase 3–5. minUpperStageTwr: vacuum thrust-to-weight an upper stage needs at ignition to keep climbing (game-balance, est. from Centaur-class upper stages at ~0.3–0.4). maxLandingMassKg: game-balance limit for what descends to Mars (crew-cabin + its modules; the service mini-habitat stays in orbit): the 3,000 kg cabin plus 800 kg of modules; above it the landing turns into a manual emergency on Normal and Hard."
   },
   "parts": [
     {
@@ -3294,7 +3296,7 @@
       "dimensions": {
         "width": 2.38,
         "height": 2.278,
-        "depth": 2.27,
+        "depth": 2.285,
         "minY": 0,
         "maxY": 2.278
       },
@@ -3330,7 +3332,7 @@
       "stats": {
         "triangles": 4564,
         "meshes": 40,
-        "bytes": 362508
+        "bytes": 362504
       },
       "references": [
         "references/parts/cockpit/cockpit-pilot/README.md",
@@ -3437,6 +3439,59 @@
       ]
     },
     {
+      "id": "service-habitat-mars",
+      "name": "Mars Service Mini-Habitat",
+      "nodeName": "ServiceHabitatMars",
+      "category": "structures",
+      "tier": 2,
+      "vehicle": "Mars orbital transit & service module (stays in Mars orbit)",
+      "role": "Pressurized orbital mini-habitat and service bay (4 module slots) below the crew cabin; the front half (node Closed) closes it",
+      "file": "parts/structures/service-habitat-mars.glb",
+      "summary": "Ø 1.00 m to Ø 1.28 m pressurized orbital mini-habitat with gold thermal foil and black upper bands, two aluminum decks, steel cutaway frames, titanium solar mounts, and a Closed node with service hatch and porthole.",
+      "originNote": "Center of the Ø 1.00 m lower stage interface (y = 0); the cutaway opening faces +Z",
+      "requiredNodes": [
+        "Attach_Top",
+        "Attach_Bottom",
+        "Attach_Solar_L",
+        "Attach_Solar_R",
+        "Attach_Antenna"
+      ],
+      "fx": [],
+      "dimensions": {
+        "width": 1.36,
+        "height": 1.4,
+        "depth": 1.296,
+        "minY": 0,
+        "maxY": 1.4
+      },
+      "specs": {
+        "massDryKg": 2600,
+        "propellantMassKg": 0,
+        "powerW": -220,
+        "costM": 14,
+        "dataRateKbps": 512,
+        "orbitalModule": true,
+        "sources": {
+          "massDryKg": "game-balance (references/parts/structures/service-habitat/README.md: normalized Mars transit mini-habitat & service bay)",
+          "powerW": "game-balance (base transit life support, thermal loop and orbital bus)",
+          "costM": "game-balance (Tier 2 Mars orbital service mini-habitat)",
+          "dataRateKbps": "game-balance (base orbital UHF/S-band relay bus)"
+        }
+      },
+      "budget": {
+        "triangles": 1200,
+        "meshes": 14
+      },
+      "stats": {
+        "triangles": 644,
+        "meshes": 11,
+        "bytes": 55116
+      },
+      "references": [
+        "references/parts/structures/service-habitat/README.md"
+      ]
+    },
+    {
       "id": "crew-cabin",
       "name": "Crew Cabin",
       "nodeName": "CrewCabin",
@@ -3449,7 +3504,8 @@
       "originNote": "Center of the Ø 1.00 m lower stage interface (y = 0); the cutaway opening faces +Z",
       "requiredNodes": [
         "Attach_Top",
-        "Attach_Bottom"
+        "Attach_Bottom",
+        "Attach_Dock"
       ],
       "fx": [],
       "dimensions": {
@@ -3473,12 +3529,12 @@
       },
       "budget": {
         "triangles": 1800,
-        "meshes": 20
+        "meshes": 22
       },
       "stats": {
         "triangles": 1280,
-        "meshes": 19,
-        "bytes": 106052
+        "meshes": 22,
+        "bytes": 108180
       },
       "references": [
         "references/parts/structures/crew-cabin/README.md"

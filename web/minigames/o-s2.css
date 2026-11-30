@@ -12,7 +12,11 @@
 .os2-dial-mark{position:absolute;left:50%;top:50%;width:34px;height:6px;margin:-3px 0 0 0;transform-origin:0 50%;background:var(--solar-amber);clip-path:polygon(0 0,100% 50%,0 100%)}
 .os2-dial-label{font:600 .58rem/1 var(--heading);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 @media (max-height:500px) and (orientation:landscape){
-  .os2-tune{gap:8px}
+  dialog[data-exp="O-S2"] .mg-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);grid-template-rows:auto auto 1fr;align-items:center;gap:4px 10px}
+  dialog[data-exp="O-S2"] .mg-readout{grid-column:1/-1;grid-row:1}
+  dialog[data-exp="O-S2"] .os2-view{grid-column:1;grid-row:2/4}
+  dialog[data-exp="O-S2"] .mg-meters{grid-column:2;grid-row:2;grid-template-columns:1fr}
+  dialog[data-exp="O-S2"] .os2-tune{grid-column:2;grid-row:3;gap:6px}
   .os2-step{min-height:36px;font-size:.92rem}
   .os2-dial{width:52px;height:52px}
   .os2-dial-mark{width:21px;height:5px;margin:-2.5px 0 0 0}
