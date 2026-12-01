@@ -11,6 +11,7 @@
 // is serialized once.
 
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createMissionState, startExperiment, finishExperiment, computeMissionResult } from './mission.mjs';
 
 const NAME = /^[A-Za-z0-9_-]{1,32}$/; // seats, phases and state keys
 const isName = v => typeof v === 'string' && NAME.test(v);
@@ -26,14 +27,28 @@ function verifyPassword(pw, rec) { return timingSafeEqual(scryptSync(pw, rec.sal
 const ENTRY = new Set(['create', 'join', 'resume']);
 
 export class RoomHub {
-  constructor(config, { now = Date.now, log = () => {} } = {}) {
+  constructor(config, { now = Date.now, log = () => {}, moderator = null, db = null, onSecurityEvent = null } = {}) {
     this.config = config;
     this.now = now;
     this.log = log;
+    this.moderator = moderator;
+    this.db = db;
+    this.onSecurityEvent = onSecurityEvent;
+    this.maintenanceMode = false;
     this.rooms = new Map(); // code → room
     this.links = new Map(); // connection → { room, peer }
     this.roomsByIp = new Map(); // ip → rooms created from it that are still open
     this.createsByIp = new Map(); // ip → { count, resetAt }: rooms created in the current minute
+  }
+
+  setMaintenance(enabled) {
+    this.maintenanceMode = !!enabled;
+  }
+
+  security(type, { ip = null, roomCode = null, peerId = null, detail = null } = {}) {
+    const ev = { type, ip, roomCode, peerId, detail, createdAt: this.now() };
+    this.db?.logSecurityEvent(ev);
+    this.onSecurityEvent?.(ev);
   }
 
   stats() {
@@ -91,6 +106,8 @@ export class RoomHub {
 
   on_create(conn, msg) {
     const c = this.config;
+    if (this.maintenanceMode) return fail(conn, 'maintenance', 'create');
+    if (c.MIN_CLIENT_VERSION && !clientVersionOk(msg.clientVersion, c.MIN_CLIENT_VERSION)) return fail(conn, 'client-outdated', 'create');
     if (this.rooms.size >= c.MAX_ROOMS) return fail(conn, 'too-many-rooms', 'create');
     // Per IP: rooms still open and rooms created this minute. Same code as a full server, which the game shows.
     const ip = conn.ip ?? null, now = this.now();
@@ -105,6 +122,21 @@ export class RoomHub {
     if (!seats.includes(seat)) return fail(conn, 'bad-seat', 'create');
     const meta = this.checkMeta(msg.meta);
     if (meta === undefined) return fail(conn, 'bad-message', 'create');
+    if (this.moderator && meta?.name != null) {
+      const nc = this.moderator.checkName(meta.name, 20);
+      if (!nc.ok) {
+        this.security('name-blocked', { ip, detail: `${nc.reason}:${nc.matched}` });
+        return fail(conn, 'name-not-allowed', 'create');
+      }
+      meta.name = nc.clean;
+    }
+    if (this.moderator && msg.name != null) {
+      const rc = this.moderator.checkName(msg.name, c.MAX_ROOM_NAME_LEN, { allowReserved: true });
+      if (!rc.ok) {
+        this.security('room-name-blocked', { ip, detail: `${rc.reason}:${rc.matched}` });
+        return fail(conn, 'room-name-not-allowed', 'create');
+      }
+    }
     if (msg.password != null && typeof msg.password !== 'string') return fail(conn, 'bad-message', 'create');
     const code = this.newCode(), hostName = sanitizeText(meta?.name, 20);
     const room = {
@@ -115,6 +147,8 @@ export class RoomHub {
       hostId: null, peers: new Map(),
       state: new Map(), stateBytes: 0, // key → JSON text
       poses: new Map(), // peer id → JSON text
+      chat: [], // recent chat messages
+      mission: null, // authoritative mission state
       setup: null, // { site, difficulty } from the `setup` state, for the room browser
     };
     const host = this.addPeer(room, conn, seat, meta);
@@ -126,6 +160,8 @@ export class RoomHub {
   }
 
   on_join(conn, msg) {
+    const c = this.config;
+    if (c.MIN_CLIENT_VERSION && !clientVersionOk(msg.clientVersion, c.MIN_CLIENT_VERSION)) return fail(conn, 'client-outdated', 'join');
     const room = this.rooms.get(normalizeCode(msg.code));
     if (!room) return fail(conn, 'room-not-found', 'join');
     if (!room.joinable.includes(room.phase)) return fail(conn, 'in-progress', 'join');
@@ -141,6 +177,14 @@ export class RoomHub {
     else if (taken.has(seat)) return fail(conn, 'seat-taken', 'join');
     const meta = this.checkMeta(msg.meta);
     if (meta === undefined) return fail(conn, 'bad-message', 'join');
+    if (this.moderator && meta?.name != null) {
+      const nc = this.moderator.checkName(meta.name, 20);
+      if (!nc.ok) {
+        this.security('name-blocked', { ip: conn.ip ?? null, roomCode: room.code, detail: `${nc.reason}:${nc.matched}` });
+        return fail(conn, 'name-not-allowed', 'join');
+      }
+      meta.name = nc.clean;
+    }
     const peer = this.addPeer(room, conn, seat, meta);
     conn.send(this.welcome('joined', room, peer));
     this.broadcastPeers(room, peer);
@@ -253,7 +297,62 @@ export class RoomHub {
       // Parsed only for this message: the room keeps the text.
       state: Object.fromEntries([...room.state].map(([key, text]) => [key, JSON.parse(text)])),
       poses: [...room.poses].filter(([id]) => id !== peer.id).map(([id, text]) => ({ from: stamp(room.peers.get(id)), data: JSON.parse(text) })),
+      chat: room.chat || [],
     };
+  }
+
+  listAllRooms() {
+    return [...this.rooms.values()].map(r => ({
+      ...this.summary(r),
+      isPrivate: r.isPrivate,
+      joinable: r.joinable.includes(r.phase),
+      peers: [...r.peers.values()].map(p => ({
+        id: p.id,
+        seat: p.seat,
+        host: p.id === r.hostId,
+        online: !!p.conn,
+        ip: p.conn?.ip || null,
+        name: sanitizeText(p.meta?.name, 20),
+      })),
+      mission: r.mission ? {
+        id: r.mission.id,
+        site: r.mission.site,
+        difficulty: r.mission.difficulty,
+        done: r.mission.results.size,
+        total: r.mission.experiments.length,
+        finished: r.mission.finished,
+      } : null,
+    })).sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  adminCloseRoom(code, reason = 'admin') {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return false;
+    this.closeRoom(room, reason);
+    return true;
+  }
+
+  adminKickPeer(code, peerId, reason = 'kicked') {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return false;
+    const target = room.peers.get(peerId);
+    if (!target) return false;
+    const targetConn = target.conn;
+    this.removePeer(room, target);
+    targetConn?.send({ t: 'closed', reason });
+    return true;
+  }
+
+  disconnectIp(ip, reason = 'banned') {
+    if (!ip) return 0;
+    let count = 0;
+    for (const [conn, link] of [...this.links.entries()]) {
+      if (conn.ip !== ip) continue;
+      count++;
+      this.removePeer(link.room, link.peer);
+      conn.send({ t: 'closed', reason });
+    }
+    return count;
   }
 
   broadcastPeers(room, except = null) {
@@ -302,6 +401,14 @@ const IN_ROOM = {
   meta(room, peer, msg, conn) {
     const meta = this.checkMeta(msg.meta);
     if (meta === undefined) return fail(conn, 'bad-message', 'meta');
+    if (this.moderator && meta?.name != null) {
+      const nc = this.moderator.checkName(meta.name, 20);
+      if (!nc.ok) {
+        this.security('name-blocked', { ip: conn.ip ?? null, roomCode: room.code, peerId: peer.id, detail: `${nc.reason}:${nc.matched}` });
+        return fail(conn, 'name-not-allowed', 'meta');
+      }
+      meta.name = nc.clean;
+    }
     peer.meta = meta;
     this.broadcastPeers(room);
   },
@@ -350,9 +457,131 @@ const IN_ROOM = {
   },
 
   // Anyone → the others. The last pose of each peer is kept for whoever joins or resumes.
-  pose(room, peer, msg) {
-    room.poses.set(peer.id, JSON.stringify(msg.data ?? null));
-    this.sendTo(room, p => p !== peer, { t: 'pose', from: stamp(peer), data: msg.data });
+  pose(room, peer, msg, conn) {
+    const data = msg.data ?? null;
+    if (data && typeof data === 'object' && typeof data.x === 'number' && typeof data.z === 'number') {
+      const maxC = this.config.MAX_POSE_COORD ?? 500;
+      if (!Number.isFinite(data.x) || !Number.isFinite(data.z) || Math.abs(data.x) > maxC || Math.abs(data.z) > maxC) {
+        this.security('pose-anomaly', { ip: conn?.ip ?? null, roomCode: room.code, peerId: peer.id, detail: `out-of-bounds:${data.x},${data.z}` });
+        return;
+      }
+      const now = this.now();
+      if (peer.lastPose && now - peer.lastPose.at > 50) {
+        const dt = (now - peer.lastPose.at) / 1000;
+        const dist = Math.hypot(data.x - peer.lastPose.x, data.z - peer.lastPose.z);
+        const speed = dist / dt;
+        if (speed > (this.config.MAX_POSE_SPEED_MPS ?? 45) && dist > 15) {
+          if (!peer.lastPoseWarnAt || now - peer.lastPoseWarnAt > 5000) {
+            peer.lastPoseWarnAt = now;
+            this.security('pose-anomaly', { ip: conn?.ip ?? null, roomCode: room.code, peerId: peer.id, detail: `speed=${Math.round(speed)}m/s` });
+          }
+        }
+      }
+      peer.lastPose = { x: data.x, z: data.z, at: now };
+    }
+    room.poses.set(peer.id, JSON.stringify(data));
+    this.sendTo(room, p => p !== peer, { t: 'pose', from: stamp(peer), data });
+  },
+
+  // Native moderated room chat: server censors offending words, enforces cooldown/flood, keeps history.
+  chat(room, peer, msg, conn) {
+    const now = this.now(), c = this.config;
+    if (peer.lastChatAt && now - peer.lastChatAt < (c.CHAT_COOLDOWN_MS ?? 500)) {
+      return fail(conn, 'chat-rate-limited', 'chat');
+    }
+    const win = c.CHAT_FLOOD_WINDOW_MS ?? 6000;
+    peer.chatTimes = (peer.chatTimes || []).filter(ts => now - ts < win);
+    if (peer.chatTimes.length >= (c.CHAT_FLOOD_MAX ?? 5)) {
+      return fail(conn, 'chat-rate-limited', 'chat');
+    }
+    const maxLen = c.CHAT_MAX_LEN ?? 200;
+    const mod = this.moderator ? this.moderator.censorChat(msg.text, maxLen) : { text: sanitizeText(msg.text, maxLen), censored: false, matched: [] };
+    if (!mod.text) return;
+    peer.lastChatAt = now;
+    peer.chatTimes.push(now);
+    if (mod.censored) {
+      this.security('chat-censored', { ip: conn?.ip ?? null, roomCode: room.code, peerId: peer.id, detail: mod.matched.join(',') });
+    }
+    const message = {
+      id: `${peer.id}-${now}-${randomBytes(2).toString('hex')}`,
+      from: stamp(peer),
+      name: sanitizeText(peer.meta?.name, 20) || peer.seat,
+      seat: peer.seat,
+      text: mod.text,
+      ts: now,
+      censored: mod.censored,
+    };
+    room.chat.push(message);
+    const maxHist = c.CHAT_HISTORY ?? 30;
+    if (room.chat.length > maxHist) room.chat.splice(0, room.chat.length - maxHist);
+    this.sendTo(room, () => true, { t: 'chat', message });
+  },
+
+  // Authoritative mission lifecycle (anti-cheat)
+  mission_start(room, peer, msg, conn) {
+    if (peer.id !== room.hostId) return fail(conn, 'not-host', 'mission_start');
+    const mission = createMissionState({
+      site: msg.site,
+      difficulty: msg.difficulty,
+      design: msg.design,
+      experiments: msg.experiments,
+      runSeed: msg.runSeed,
+      now: this.now(),
+    });
+    if (!mission) return fail(conn, 'bad-message', 'mission_start');
+    room.mission = mission;
+    this.sendTo(room, () => true, {
+      t: 'mission_started',
+      missionId: mission.id,
+      site: mission.site,
+      difficulty: mission.difficulty,
+      runSeed: mission.runSeed,
+      experiments: mission.experiments,
+    });
+  },
+
+  exp_start(room, peer, msg, conn) {
+    if (!room.mission) return;
+    const res = startExperiment(room.mission, { expId: msg.expId, peer, room, bot: msg.bot === true, now: this.now() });
+    if (!res.ok) {
+      if (res.anomaly) this.security('exp-anomaly', { ip: conn?.ip ?? null, roomCode: room.code, peerId: peer.id, detail: `start:${res.code}:${res.anomaly}` });
+      return fail(conn, res.code, 'exp_start');
+    }
+  },
+
+  exp_finish(room, peer, msg, conn) {
+    if (!room.mission) return;
+    const res = finishExperiment(room.mission, {
+      expId: msg.expId,
+      stars: msg.stars,
+      peer,
+      room,
+      bot: msg.bot === true,
+      now: this.now(),
+      minDurationMs: this.config.MIN_EXP_DURATION_MS ?? 2000,
+    });
+    if (!res.ok) {
+      if (res.anomaly) this.security('exp-anomaly', { ip: conn?.ip ?? null, roomCode: room.code, peerId: peer.id, detail: `finish:${res.code}:${res.anomaly}` });
+      return fail(conn, res.code, 'exp_finish');
+    }
+    this.sendTo(room, () => true, { t: 'exp_recorded', expId: msg.expId, result: res.result });
+  },
+
+  mission_finish(room, peer, msg, conn) {
+    if (peer.id !== room.hostId) return fail(conn, 'not-host', 'mission_finish');
+    if (!room.mission || room.mission.finished) return fail(conn, 'no-mission', 'mission_finish');
+    room.mission.finished = true;
+    const record = computeMissionResult(room.mission, {
+      roomCode: room.code,
+      flightStability: msg.flightStability,
+      flightScore: msg.flightScore,
+      timerSec: msg.timerSec,
+      strandedIds: msg.strandedIds,
+      peers: [...room.peers.values()],
+      now: this.now(),
+    });
+    this.db?.recordMission(record);
+    this.sendTo(room, () => true, { t: 'mission_recorded', id: record.id, teamScore: record.teamScore, grade: record.grade, verified: true });
   },
 
   // Free relay: to 'host', 'all' (including the sender), 'others' or one peer id.
@@ -372,4 +601,16 @@ function fail(conn, code, ref) {
 
 function normalizeCode(code) {
   return typeof code === 'string' ? code.trim().toUpperCase() : '';
+}
+
+function clientVersionOk(clientVer, minVer) {
+  if (!minVer) return true;
+  if (typeof clientVer !== 'string' || !clientVer.trim()) return false;
+  const parse = v => v.trim().replace(/^v/i, '').split('.').slice(0, 3).map(n => parseInt(n, 10) || 0);
+  const a = parse(clientVer), b = parse(minVer);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return true;
 }

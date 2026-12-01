@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Astro Romana · Server Admin</title>
+  <link rel="stylesheet" href="./admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>Astro Romana · Server Admin</h1>
+        <p class="muted">Multi-server management, moderation &amp; anti-cheat monitor</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-add-server" class="btn btn-primary">+ Add Server</button>
+      <button id="btn-refresh" class="btn">Refresh ↻</button>
+    </div>
+  </header>
+
+  <section id="server-strip" class="server-strip" aria-label="Configured servers"></section>
+
+  <main id="panel-main" class="panel-main" hidden>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="rooms">Active Rooms</button>
+      <button class="tab" data-tab="moderation">Moderation &amp; Bans</button>
+      <button class="tab" data-tab="events">Anti-Cheat &amp; Logs</button>
+      <button class="tab" data-tab="leaderboard">Leaderboard</button>
+    </nav>
+
+    <section id="tab-overview" class="tab-pane is-active"></section>
+    <section id="tab-rooms" class="tab-pane"></section>
+    <section id="tab-moderation" class="tab-pane"></section>
+    <section id="tab-events" class="tab-pane"></section>
+    <section id="tab-leaderboard" class="tab-pane"></section>
+  </main>
+
+  <section id="panel-empty" class="panel-empty">
+    <p>Select or add a server above and enter its <code>ADMIN_TOKEN</code> to manage it.</p>
+  </section>
+
+  <dialog id="server-dialog" class="modal">
+    <form id="server-form" method="dialog">
+      <h2 id="server-dialog-title">Add Server</h2>
+      <label>
+        <span>Label</span>
+        <input id="srv-name" type="text" placeholder="Local Dev" required maxlength="40">
+      </label>
+      <label>
+        <span>Server URL</span>
+        <input id="srv-url" type="url" placeholder="http://localhost:8787" required>
+      </label>
+      <label>
+        <span>Admin Token (stored in sessionStorage)</span>
+        <input id="srv-token" type="password" placeholder="Bearer token (min 32 chars)" required>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="srv-cancel" class="btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="./admin.js"></script>
+</body>
+</html>

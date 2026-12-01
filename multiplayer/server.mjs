@@ -20,6 +20,7 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { loadConfig } from './config.mjs';
 import { openDatabase } from './db.mjs';
+import { createModerator } from './moderation.mjs';
 import { RoomHub, sanitizeText } from './rooms.mjs';
 
 // The server's own version (multiplayer/package.json), shown at /health. The VM's auto-update
@@ -32,6 +33,11 @@ const STATIC = {
   '/': ['demo/index.html', 'text/html; charset=utf-8'],
   '/index.html': ['demo/index.html', 'text/html; charset=utf-8'],
   '/client/room-client.js': ['client/room-client.js', 'text/javascript; charset=utf-8'],
+  '/admin': ['admin/index.html', 'text/html; charset=utf-8'],
+  '/admin/': ['admin/index.html', 'text/html; charset=utf-8'],
+  '/admin/index.html': ['admin/index.html', 'text/html; charset=utf-8'],
+  '/admin/admin.css': ['admin/admin.css', 'text/css; charset=utf-8'],
+  '/admin/admin.js': ['admin/admin.js', 'text/javascript; charset=utf-8'],
 };
 const OPEN = 1; // WebSocket.OPEN
 const DIFFICULTIES = ['easy', 'normal', 'hard'];
@@ -46,8 +52,9 @@ const MAX_SCORE = 100_000; // sanity cap on a submitted score (game scores are i
 // onRestart: what POST /api/admin/restart does once it has answered (the entry point closes and exits). Without
 // it, or without a long enough ADMIN_TOKEN, the endpoint does not exist.
 export async function startServer(config = loadConfig(), { log = console.log, onRestart = null } = {}) {
-  const hub = new RoomHub(config, { log });
   const db = openDatabase(config.DB_PATH);
+  const moderator = createModerator({ db });
+  const hub = new RoomHub(config, { log, moderator, db });
   const started = Date.now();
   const allowed = new Set(config.ALLOWED_ORIGINS);
   const posts = new Map(); // ip → { count, resetAt } for POST rate limiting
@@ -57,21 +64,28 @@ export async function startServer(config = loadConfig(), { log = console.log, on
   // The admin token, kept only as a hash and compared in constant time.
   const sha = text => createHash('sha256').update(String(text)).digest();
   const token = config.ADMIN_TOKEN || '';
-  if (token && token.length < config.ADMIN_TOKEN_MIN_LEN) log(`admin: ADMIN_TOKEN is shorter than ${config.ADMIN_TOKEN_MIN_LEN} characters, so /api/admin/restart stays off`);
-  const adminHash = token.length >= config.ADMIN_TOKEN_MIN_LEN && onRestart ? sha(token) : null;
+  if (token && token.length < config.ADMIN_TOKEN_MIN_LEN) log(`admin: ADMIN_TOKEN is shorter than ${config.ADMIN_TOKEN_MIN_LEN} characters, so /api/admin/* stays off`);
+  const adminHash = token.length >= config.ADMIN_TOKEN_MIN_LEN ? sha(token) : null;
   const adminFails = { count: 0, resetAt: 0 };
-  const tokenMatches = header => { const m = /^Bearer\s+(\S+)$/.exec(header || ''); return !!m && timingSafeEqual(sha(m[1]), adminHash); };
+  const tokenMatches = header => { const m = /^Bearer\s+(\S+)$/.exec(header || ''); return !!m && !!adminHash && timingSafeEqual(sha(m[1]), adminHash); };
 
   // CORS: any origin when ALLOWED_ORIGINS is empty (local development), otherwise only the listed ones.
+  // Admin & health endpoints also allow local admin panels (file:// or localhost) using Bearer token auth.
+  const isLocalOrigin = o => o === 'null' || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o);
   function corsHeaders(req) {
     const origin = req.headers.origin;
     const headers = { Vary: 'Origin' };
     if (!origin) return headers;
-    if (!allowed.size) headers['Access-Control-Allow-Origin'] = origin === 'null' ? '*' : origin;
-    else if (allowed.has(origin)) headers['Access-Control-Allow-Origin'] = origin === 'null' ? '*' : origin;
-    else return headers;
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-    headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    const isAdminOrHealth = req.url?.startsWith('/api/admin/') || req.url === '/health';
+    if (!allowed.size || (isAdminOrHealth && isLocalOrigin(origin))) {
+      headers['Access-Control-Allow-Origin'] = origin === 'null' ? '*' : origin;
+    } else if (allowed.has(origin)) {
+      headers['Access-Control-Allow-Origin'] = origin === 'null' ? '*' : origin;
+    } else {
+      return headers;
+    }
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
     headers['Access-Control-Max-Age'] = '600';
     return headers;
   }
@@ -111,12 +125,139 @@ export async function startServer(config = loadConfig(), { log = console.log, on
     catch { reply(res, 500, 'text/plain', 'file missing'); }
   });
 
+  function requireAdmin(req, res) {
+    if (!adminHash) { json(req, res, 404, { error: 'not found' }); return false; }
+    const now = Date.now();
+    if (now >= adminFails.resetAt) Object.assign(adminFails, { count: 0, resetAt: now + 60_000 });
+    if (adminFails.count >= config.ADMIN_FAILS_PER_MIN) { json(req, res, 429, { error: 'rate limited' }); return false; }
+    if (!tokenMatches(req.headers.authorization)) {
+      adminFails.count++;
+      log(`admin: auth refused (wrong or missing token)`);
+      json(req, res, 401, { error: 'unauthorized' });
+      return false;
+    }
+    return true;
+  }
+
   async function handleApi(req, res, url, path) {
     const get = req.method === 'GET' || req.method === 'HEAD';
     if (path === '/health') {
       if (!get) return json(req, res, 405, { error: 'method not allowed' });
-      return json(req, res, 200, { ok: true, version: SERVER_VERSION, protocol: config.PROTOCOL_VERSION, uptimeSec: Math.round((Date.now() - started) / 1000), ...hub.stats(), dbOk: true, ...db.stats() });
+      return json(req, res, 200, { ok: true, version: SERVER_VERSION, protocol: config.PROTOCOL_VERSION, maintenance: hub.maintenanceMode, uptimeSec: Math.round((Date.now() - started) / 1000), ...hub.stats(), dbOk: true, ...db.stats() });
     }
+    if (path.startsWith('/api/admin/')) {
+      if (path === '/api/admin/restart' && !onRestart) return json(req, res, 404, { error: 'not found' });
+      if (!requireAdmin(req, res)) return;
+      const adminIp = ipOf(req);
+      if (path === '/api/admin/overview' && get) {
+        const mem = process.memoryUsage();
+        return json(req, res, 200, {
+          ok: true,
+          version: SERVER_VERSION,
+          protocol: config.PROTOCOL_VERSION,
+          maintenance: hub.maintenanceMode,
+          uptimeSec: Math.round((Date.now() - started) / 1000),
+          memory: { rssMb: Math.round(mem.rss / 1048576), heapUsedMb: Math.round(mem.heapUsed / 1048576) },
+          ...hub.stats(),
+          ...db.stats(),
+        });
+      }
+      if (path === '/api/admin/rooms' && get) {
+        return json(req, res, 200, { rooms: hub.listAllRooms() });
+      }
+      const adminRoom = /^\/api\/admin\/rooms\/([^/]+)$/.exec(path);
+      if (adminRoom && req.method === 'DELETE') {
+        const code = decodeURIComponent(adminRoom[1]).toUpperCase();
+        const closed = hub.adminCloseRoom(code, 'admin');
+        if (closed) db.logAdminAudit({ action: 'close-room', target: code, ip: adminIp });
+        return json(req, res, closed ? 200 : 404, closed ? { ok: true, code } : { error: 'room-not-found' });
+      }
+      const adminKick = /^\/api\/admin\/rooms\/([^/]+)\/kick$/.exec(path);
+      if (adminKick && req.method === 'POST') {
+        const code = decodeURIComponent(adminKick[1]).toUpperCase();
+        const body = await readBody(req).catch(() => ({}));
+        const peerId = typeof body?.peerId === 'string' ? body.peerId : '';
+        const kicked = hub.adminKickPeer(code, peerId, 'kicked');
+        if (kicked) db.logAdminAudit({ action: 'kick-peer', target: `${code}:${peerId}`, ip: adminIp, detail: body?.reason || null });
+        return json(req, res, kicked ? 200 : 404, kicked ? { ok: true } : { error: 'peer-not-found' });
+      }
+      if (path === '/api/admin/bans') {
+        if (get) return json(req, res, 200, { bans: db.listBans() });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const ip = typeof body?.ip === 'string' ? body.ip.trim().slice(0, 64) : '';
+          if (!ip) return json(req, res, 400, { error: 'invalid-ip' });
+          const mins = Number(body?.minutes);
+          const expiresAt = Number.isFinite(mins) && mins > 0 ? Date.now() + mins * 60_000 : null;
+          db.addBan({ ip, reason: body?.reason || '', expiresAt, createdBy: 'admin' });
+          const dropped = hub.disconnectIp(ip, 'banned');
+          db.logAdminAudit({ action: 'ban-ip', target: ip, ip: adminIp, detail: `${body?.reason || ''} (dropped=${dropped})` });
+          return json(req, res, 201, { ok: true, ip, dropped });
+        }
+      }
+      const adminBan = /^\/api\/admin\/bans\/([^/]+)$/.exec(path);
+      if (adminBan && req.method === 'DELETE') {
+        const ip = decodeURIComponent(adminBan[1]);
+        const resDel = db.removeBan(ip);
+        if (resDel.removed) db.logAdminAudit({ action: 'unban-ip', target: ip, ip: adminIp });
+        return json(req, res, resDel.removed ? 200 : 404, resDel.removed ? { ok: true } : { error: 'not-found' });
+      }
+      if (path === '/api/admin/filters') {
+        if (get) return json(req, res, 200, { words: db.listFilterWords() });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const kind = body?.kind === 'allow' ? 'allow' : 'block';
+          const ok = db.addFilterWord(body?.word, kind);
+          if (!ok) return json(req, res, 400, { error: 'invalid-word' });
+          moderator.reload();
+          db.logAdminAudit({ action: `filter-add-${kind}`, target: String(body.word).trim().toLowerCase(), ip: adminIp });
+          return json(req, res, 201, { ok: true });
+        }
+      }
+      const adminFilter = /^\/api\/admin\/filters\/([^/]+)$/.exec(path);
+      if (adminFilter && req.method === 'DELETE') {
+        const word = decodeURIComponent(adminFilter[1]);
+        const resDel = db.removeFilterWord(word);
+        if (resDel.removed) {
+          moderator.reload();
+          db.logAdminAudit({ action: 'filter-remove', target: word, ip: adminIp });
+        }
+        return json(req, res, resDel.removed ? 200 : 404, resDel.removed ? { ok: true } : { error: 'not-found' });
+      }
+      if (path === '/api/admin/events' && get) {
+        const limit = Math.min(200, Math.max(1, Math.trunc(Number(url.searchParams.get('limit'))) || 100));
+        return json(req, res, 200, { security: db.listSecurityEvents(limit), audit: db.listAdminAudit(limit) });
+      }
+      if (path === '/api/admin/leaderboard' && get) {
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(url.searchParams.get('limit'))) || 50));
+        return json(req, res, 200, { entries: db.getMissionLeaderboard({ limit }) });
+      }
+      const adminLb = /^\/api\/admin\/leaderboard\/([^/]+)$/.exec(path);
+      if (adminLb && req.method === 'DELETE') {
+        const id = decodeURIComponent(adminLb[1]);
+        const resDel = db.deleteMission(id);
+        if (resDel.deleted) db.logAdminAudit({ action: 'delete-mission', target: id, ip: adminIp });
+        return json(req, res, resDel.deleted ? 200 : 404, resDel.deleted ? { ok: true } : { error: 'not-found' });
+      }
+      if (path === '/api/admin/maintenance' && req.method === 'POST') {
+        const body = await readBody(req).catch(() => ({}));
+        const enabled = body?.enabled === true;
+        hub.setMaintenance(enabled);
+        db.logAdminAudit({ action: 'maintenance', target: enabled ? 'on' : 'off', ip: adminIp });
+        return json(req, res, 200, { ok: true, maintenance: hub.maintenanceMode });
+      }
+      if (path === '/api/admin/restart' && onRestart) {
+        if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });
+        const stats = hub.stats();
+        db.logAdminAudit({ action: 'restart', ip: adminIp, detail: `rooms=${stats.rooms},online=${stats.online}` });
+        log(`admin: restart requested with ${stats.rooms} room(s) and ${stats.online} player(s) online`);
+        json(req, res, 202, { ok: true, restarting: true, version: SERVER_VERSION, ...stats });
+        setTimeout(onRestart, 50); // the reply goes out first
+        return;
+      }
+      return json(req, res, 404, { error: 'not found' });
+    }
+    if (db.getBan(ipOf(req))) return json(req, res, 403, { error: 'banned' });
     if (path === '/api/rooms') {
       if (!get) return json(req, res, 405, { error: 'method not allowed' });
       return json(req, res, 200, { rooms: hub.listPublicRooms() });
@@ -144,28 +285,7 @@ export async function startServer(config = loadConfig(), { log = console.log, on
         return json(req, res, 200, { tab, entries: tab === 'players' ? db.getPlayerLeaderboard(filters) : db.getMissionLeaderboard(filters) });
       }
       if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });
-      if (!originAllowed(req)) return json(req, res, 403, { error: 'forbidden origin' });
-      if (rateLimited(req)) return json(req, res, 429, { error: 'rate limited' });
-      const mission = validateMission(await readBody(req));
-      if (!mission) return json(req, res, 400, { error: 'invalid mission' });
-      const result = db.recordMission(mission);
-      return json(req, res, result.recorded ? 201 : 200, { ok: true, id: mission.id, duplicate: result.duplicate });
-    }
-    if (path === '/api/admin/restart' && adminHash) {
-      if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });
-      const now = Date.now();
-      if (now >= adminFails.resetAt) Object.assign(adminFails, { count: 0, resetAt: now + 60_000 });
-      if (adminFails.count >= config.ADMIN_FAILS_PER_MIN) return json(req, res, 429, { error: 'rate limited' });
-      if (!tokenMatches(req.headers.authorization)) {
-        adminFails.count++;
-        log(`admin: restart refused (wrong or missing token)`);
-        return json(req, res, 401, { error: 'unauthorized' });
-      }
-      const stats = hub.stats();
-      log(`admin: restart requested with ${stats.rooms} room(s) and ${stats.online} player(s) online`);
-      json(req, res, 202, { ok: true, restarting: true, version: SERVER_VERSION, ...stats });
-      setTimeout(onRestart, 50); // the reply goes out first
-      return;
+      return json(req, res, 403, { error: 'server-managed' });
     }
     return json(req, res, 404, { error: 'not found' });
   }
@@ -183,6 +303,10 @@ export async function startServer(config = loadConfig(), { log = console.log, on
       return;
     }
     const ip = ipOf(req), fromIp = connsByIp.get(ip) ?? 0, perIp = config.MAX_CONNECTIONS_PER_IP;
+    if (db.getBan(ip)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
     if (sockets >= config.MAX_CONNECTIONS || (perIp > 0 && fromIp >= perIp)) {
       socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
       return;

@@ -70,6 +70,7 @@
       this.roomName = '';
       this.isPrivate = false;
       this.hasPassword = false;
+      this.chat = [];
     }
 
     get isHost() { return !!this.you && this.you.id === this.hostId; }
@@ -93,7 +94,7 @@
 
     // Host. opts: { seat, meta, seats, joinable, phase, name, isPrivate, password } (the server has defaults for the current game).
     create(opts = {}) {
-      return this.enter({ t: 'create', seat: pick(opts.seat, this.seat), meta: pick(opts.meta, this.meta), seats: opts.seats, joinable: opts.joinable, phase: opts.phase, name: opts.name, isPrivate: !!opts.isPrivate, password: opts.password || undefined });
+      return this.enter({ t: 'create', seat: pick(opts.seat, this.seat), meta: pick(opts.meta, this.meta), seats: opts.seats, joinable: opts.joinable, phase: opts.phase, name: opts.name, isPrivate: !!opts.isPrivate, password: opts.password || undefined, clientVersion: opts.clientVersion || undefined });
     }
 
     // Guest. Resumes the saved seat when this tab was already in that room. opts: { seat, meta, password }.
@@ -103,7 +104,7 @@
       if (saved && saved.code === code && saved.url === this.url) {
         try { return await this.resume(saved); } catch (err) { saveSession(null); }
       }
-      return this.enter({ t: 'join', code, seat: pick(opts.seat, this.seat), meta: pick(opts.meta, this.meta), password: opts.password || undefined });
+      return this.enter({ t: 'join', code, seat: pick(opts.seat, this.seat), meta: pick(opts.meta, this.meta), password: opts.password || undefined, clientVersion: opts.clientVersion || undefined });
     }
 
     resume({ code, id, token }) { return this.enter({ t: 'resume', code, id, token }); }
@@ -157,6 +158,11 @@
     setSeat(seat) { return this.raw({ t: 'seat', seat }); } // host or guest, joinable phases only
     kick(id) { return this.raw({ t: 'kick', id }); } // host only: removes that player from the room
     setMeta(meta) { this.meta = meta; return this.raw({ t: 'meta', meta }); }
+    sendChat(text) { return this.raw({ t: 'chat', text }); }
+    startMission(data) { return this.raw({ t: 'mission_start', ...data }); }
+    startExperiment(data) { return this.raw({ t: 'exp_start', ...data }); }
+    finishExperiment(data) { return this.raw({ t: 'exp_finish', ...data }); }
+    finishMission(data) { return this.raw({ t: 'mission_finish', ...data }); }
 
     // ---- connection -----------------------------------------------------------------------------------------
 
@@ -250,6 +256,10 @@
         case 'act': this.fire('act', m.data, m.from); break;
         case 'pose': this.poses.set(m.from.id, { from: m.from, data: m.data }); this.fire('pose', m.data, m.from); break;
         case 'msg': this.fire('msg', m.data, m.from); break;
+        case 'chat': this.chat.push(m.message); if (this.chat.length > 30) this.chat.shift(); this.fire('chat', m.message); break;
+        case 'mission_started': this.fire('mission_started', m); break;
+        case 'exp_recorded': this.fire('exp_recorded', m); break;
+        case 'mission_recorded': this.fire('mission_recorded', m); break;
         case 'closed': if (this.inRoom) this.drop(m.reason); break;
         case 'error': this.error(m); break;
         default: break; // 'left' and anything newer
@@ -260,6 +270,7 @@
       this.code = m.code; this.you = m.you; this.hostId = m.host; this.seats = m.seats; this.joinable = m.joinable;
       this.phase = m.phase; this.peers = m.peers; this.state = Object.assign({}, m.state);
       this.roomName = m.roomName || ''; this.isPrivate = !!m.isPrivate; this.hasPassword = !!m.hasPassword;
+      this.chat = Array.isArray(m.chat) ? m.chat.slice() : [];
       this.poses = new Map(m.poses.map(p => [p.from.id, p]));
       saveSession({ url: this.url, code: m.code, id: m.you.id, token: m.you.token });
       this.stopReconnect();
