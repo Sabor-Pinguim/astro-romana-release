@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS missions (
   created_at   INTEGER NOT NULL,
   experiments  TEXT,
   run_seed     INTEGER,
-  score_mult   REAL
+  score_mult   REAL,
+  verified     INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS mission_players (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -32,10 +33,41 @@ CREATE TABLE IF NOT EXISTS mission_players (
   grade       TEXT NOT NULL,
   stranded    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS bans (
+  ip          TEXT PRIMARY KEY,
+  reason      TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER,
+  created_by  TEXT NOT NULL DEFAULT 'admin'
+);
+CREATE TABLE IF NOT EXISTS filter_words (
+  word        TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL CHECK(kind IN ('block','allow')),
+  created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS security_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  type        TEXT NOT NULL,
+  ip          TEXT,
+  room_code   TEXT,
+  peer_id     TEXT,
+  detail      TEXT,
+  created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  action      TEXT NOT NULL,
+  target      TEXT,
+  ip          TEXT,
+  detail      TEXT,
+  created_at  INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_missions_rank ON missions(team_score DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_missions_filter ON missions(difficulty, site, team_score DESC);
 CREATE INDEX IF NOT EXISTS idx_players_rank ON mission_players(score DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_players_name ON mission_players(player_name);
+CREATE INDEX IF NOT EXISTS idx_sec_created ON security_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit(created_at DESC);
 `;
 
 const where = ({ difficulty, site }) => {
@@ -52,13 +84,32 @@ export function openDatabase(dbPath = ':memory:') {
   db.exec(SCHEMA);
   // Databases created before the experiment draw (v1.5) lack the last three columns: add them in place.
   const columns = new Set(db.prepare('PRAGMA table_info(missions)').all().map(c => c.name));
-  for (const [name, type] of [['experiments', 'TEXT'], ['run_seed', 'INTEGER'], ['score_mult', 'REAL']]) {
+  for (const [name, type] of [['experiments', 'TEXT'], ['run_seed', 'INTEGER'], ['score_mult', 'REAL'], ['verified', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!columns.has(name)) db.exec(`ALTER TABLE missions ADD COLUMN ${name} ${type}`);
   }
 
-  const insertMission = db.prepare('INSERT OR IGNORE INTO missions (id, room_code, mode, site, difficulty, grade, team_score, tasks_done, tasks_total, stranded_cnt, player_count, created_at, experiments, run_seed, score_mult) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const insertMission = db.prepare('INSERT OR IGNORE INTO missions (id, room_code, mode, site, difficulty, grade, team_score, tasks_done, tasks_total, stranded_cnt, player_count, created_at, experiments, run_seed, score_mult, verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const insertPlayer = db.prepare('INSERT INTO mission_players (mission_id, player_name, seat, score, grade, stranded) VALUES (?, ?, ?, ?, ?, ?)');
   const playersOf = db.prepare('SELECT player_name AS playerName, seat, score, grade, stranded FROM mission_players WHERE mission_id = ? ORDER BY score DESC, id ASC');
+  const delMission = db.prepare('DELETE FROM missions WHERE id = ?');
+
+  const selBan = db.prepare('SELECT ip, reason, created_at AS createdAt, expires_at AS expiresAt, created_by AS createdBy FROM bans WHERE ip = ?');
+  const delBan = db.prepare('DELETE FROM bans WHERE ip = ?');
+  const delExpiredBans = db.prepare('DELETE FROM bans WHERE expires_at IS NOT NULL AND expires_at <= ?');
+  const selBans = db.prepare('SELECT ip, reason, created_at AS createdAt, expires_at AS expiresAt, created_by AS createdBy FROM bans ORDER BY created_at DESC');
+  const upsertBan = db.prepare('INSERT OR REPLACE INTO bans (ip, reason, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?)');
+
+  const selWords = db.prepare('SELECT word, kind, created_at AS createdAt FROM filter_words ORDER BY kind ASC, word ASC');
+  const upsertWord = db.prepare('INSERT OR REPLACE INTO filter_words (word, kind, created_at) VALUES (?, ?, ?)');
+  const delWord = db.prepare('DELETE FROM filter_words WHERE word = ?');
+
+  const insSec = db.prepare('INSERT INTO security_events (type, ip, room_code, peer_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+  const pruneSec = db.prepare('DELETE FROM security_events WHERE id NOT IN (SELECT id FROM security_events ORDER BY id DESC LIMIT 2000)');
+  const selSec = db.prepare('SELECT id, type, ip, room_code AS roomCode, peer_id AS peerId, detail, created_at AS createdAt FROM security_events ORDER BY id DESC LIMIT ?');
+
+  const insAudit = db.prepare('INSERT INTO admin_audit (action, target, ip, detail, created_at) VALUES (?, ?, ?, ?, ?)');
+  const pruneAudit = db.prepare('DELETE FROM admin_audit WHERE id NOT IN (SELECT id FROM admin_audit ORDER BY id DESC LIMIT 1000)');
+  const selAudit = db.prepare('SELECT id, action, target, ip, detail, created_at AS createdAt FROM admin_audit ORDER BY id DESC LIMIT ?');
 
   return {
     // Returns { recorded } or { recorded: false, duplicate: true } when this mission id was already stored.
@@ -66,7 +117,7 @@ export function openDatabase(dbPath = ':memory:') {
       db.exec('BEGIN');
       try {
         const res = insertMission.run(m.id, m.roomCode ?? null, m.mode, m.site, m.difficulty, m.grade, m.teamScore, m.tasksDone, m.tasksTotal, m.strandedCount, m.players.length, m.createdAt ?? Date.now(),
-          m.experiments ? JSON.stringify(m.experiments) : null, m.runSeed ?? null, m.scoreMultiplier ?? null);
+          m.experiments ? JSON.stringify(m.experiments) : null, m.runSeed ?? null, m.scoreMultiplier ?? null, m.verified ? 1 : 0);
         if (!res.changes) { db.exec('ROLLBACK'); return { recorded: false, duplicate: true }; }
         for (const p of m.players) insertPlayer.run(m.id, p.playerName, p.seat, p.score, p.grade, p.stranded ? 1 : 0);
         db.exec('COMMIT');
@@ -76,11 +127,15 @@ export function openDatabase(dbPath = ':memory:') {
         throw err;
       }
     },
+    deleteMission(id) {
+      const res = delMission.run(String(id || ''));
+      return { deleted: res.changes > 0 };
+    },
     getMissionLeaderboard({ difficulty = 'all', site = 'all', limit = 25 } = {}) {
       const w = where({ difficulty, site });
-      const rows = db.prepare(`SELECT m.id, m.room_code AS roomCode, m.mode, m.site, m.difficulty, m.grade, m.team_score AS teamScore, m.tasks_done AS tasksDone, m.tasks_total AS tasksTotal, m.stranded_cnt AS strandedCount, m.player_count AS playerCount, m.created_at AS createdAt, m.experiments, m.run_seed AS runSeed, m.score_mult AS scoreMultiplier FROM missions m ${w.sql} ORDER BY m.team_score DESC, m.created_at DESC LIMIT ?`).all(...w.params, limit);
+      const rows = db.prepare(`SELECT m.id, m.room_code AS roomCode, m.mode, m.site, m.difficulty, m.grade, m.team_score AS teamScore, m.tasks_done AS tasksDone, m.tasks_total AS tasksTotal, m.stranded_cnt AS strandedCount, m.player_count AS playerCount, m.created_at AS createdAt, m.experiments, m.run_seed AS runSeed, m.score_mult AS scoreMultiplier, m.verified FROM missions m ${w.sql} ORDER BY m.team_score DESC, m.created_at DESC LIMIT ?`).all(...w.params, limit);
       const parse = text => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
-      return rows.map(r => ({ ...r, experiments: parse(r.experiments), players: playersOf.all(r.id).map(p => ({ ...p, stranded: !!p.stranded })) }));
+      return rows.map(r => ({ ...r, verified: !!r.verified, experiments: parse(r.experiments), players: playersOf.all(r.id).map(p => ({ ...p, stranded: !!p.stranded })) }));
     },
     getPlayerLeaderboard({ difficulty = 'all', site = 'all', limit = 25 } = {}) {
       const w = where({ difficulty, site });
@@ -91,7 +146,56 @@ export function openDatabase(dbPath = ':memory:') {
         FROM mission_players p JOIN missions m ON m.id = p.mission_id ${w.sql}
         GROUP BY LOWER(p.player_name) ORDER BY bestScore DESC, missions DESC, lastPlayedAt DESC LIMIT ?`).all(...w.params, limit);
     },
-    stats() { return { missionsRecorded: db.prepare('SELECT COUNT(*) AS n FROM missions').get().n }; },
+    getBan(ip, now = Date.now()) {
+      if (!ip) return null;
+      const row = selBan.get(String(ip));
+      if (!row) return null;
+      if (row.expiresAt != null && row.expiresAt <= now) { delBan.run(row.ip); return null; }
+      return row;
+    },
+    listBans(now = Date.now()) {
+      delExpiredBans.run(now);
+      return selBans.all();
+    },
+    addBan({ ip, reason = '', expiresAt = null, createdBy = 'admin', now = Date.now() }) {
+      upsertBan.run(String(ip), String(reason).slice(0, 200), now, expiresAt ?? null, String(createdBy).slice(0, 32));
+    },
+    removeBan(ip) {
+      return { removed: delBan.run(String(ip || '')).changes > 0 };
+    },
+    listFilterWords() {
+      return selWords.all();
+    },
+    addFilterWord(word, kind = 'block', now = Date.now()) {
+      const clean = String(word || '').trim().toLowerCase().slice(0, 48);
+      if (!clean || (kind !== 'block' && kind !== 'allow')) return false;
+      upsertWord.run(clean, kind, now);
+      return true;
+    },
+    removeFilterWord(word) {
+      return { removed: delWord.run(String(word || '').trim().toLowerCase()).changes > 0 };
+    },
+    logSecurityEvent({ type, ip = null, roomCode = null, peerId = null, detail = null, createdAt = Date.now() }) {
+      insSec.run(String(type).slice(0, 48), ip ? String(ip).slice(0, 64) : null, roomCode ? String(roomCode).slice(0, 16) : null, peerId ? String(peerId).slice(0, 32) : null, detail ? String(detail).slice(0, 300) : null, createdAt);
+      pruneSec.run();
+    },
+    listSecurityEvents(limit = 100) {
+      return selSec.all(Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 100)));
+    },
+    logAdminAudit({ action, target = null, ip = null, detail = null, createdAt = Date.now() }) {
+      insAudit.run(String(action).slice(0, 48), target ? String(target).slice(0, 64) : null, ip ? String(ip).slice(0, 64) : null, detail ? String(detail).slice(0, 300) : null, createdAt);
+      pruneAudit.run();
+    },
+    listAdminAudit(limit = 100) {
+      return selAudit.all(Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 100)));
+    },
+    stats() {
+      return {
+        missionsRecorded: db.prepare('SELECT COUNT(*) AS n FROM missions').get().n,
+        activeBans: db.prepare('SELECT COUNT(*) AS n FROM bans').get().n,
+        securityEvents: db.prepare('SELECT COUNT(*) AS n FROM security_events').get().n,
+      };
+    },
     close() { db.close(); },
   };
 }

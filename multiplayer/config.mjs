@@ -59,6 +59,17 @@ const DEFAULTS = {
   ADMIN_TOKEN: '',
   ADMIN_TOKEN_MIN_LEN: 32,
   ADMIN_FAILS_PER_MIN: 10, // wrong tokens allowed per minute (all callers together) before every attempt gets 429
+
+  // Moderation, chat & anti-cheat operational limits
+  MIN_CLIENT_VERSION: '', // e.g. '1.14.0' — empty disables client version gate
+  CHAT_MAX_LEN: 200,
+  CHAT_HISTORY: 30,
+  CHAT_COOLDOWN_MS: 500,
+  CHAT_FLOOD_MAX: 5,
+  CHAT_FLOOD_WINDOW_MS: 6000,
+  MIN_EXP_DURATION_MS: 2000,
+  MAX_POSE_COORD: 500,
+  MAX_POSE_SPEED_MPS: 45,
 };
 
 export const PROTOCOL_VERSION = 1;

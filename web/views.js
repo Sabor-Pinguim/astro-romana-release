@@ -3000,7 +3000,28 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   }
   $s('surface-camera').addEventListener('click', () => { if (world?.avatar) setMode(s.mode === 'first' ? 'third' : 'first'); });
   const release = () => { if (document.pointerLockElement) document.exitPointerLock(); s.keys.clear(); };
-  $s('surface-board').addEventListener('click', () => { release(); sim()?.board(); });
+  const boardBtn = $s('surface-board'), boardConfirmDlg = $s('board-confirm-dialog');
+  let boardGuardTimer = null;
+  function guardBoardBtn(ms = 3000) {
+    if (!boardBtn) return;
+    clearTimeout(boardGuardTimer);
+    boardBtn.disabled = true;
+    boardGuardTimer = setTimeout(() => { boardBtn.disabled = false; }, ms);
+  }
+  function requestBoard() {
+    if (boardBtn?.disabled) return;
+    release();
+    if (boardConfirmDlg && typeof boardConfirmDlg.showModal === 'function') {
+      if (!boardConfirmDlg.open) boardConfirmDlg.showModal();
+    } else {
+      sim()?.board();
+    }
+  }
+  boardBtn?.addEventListener('click', requestBoard);
+  $s('board-confirm-cancel')?.addEventListener('click', () => boardConfirmDlg?.close());
+  $s('board-confirm-ok')?.addEventListener('click', () => { boardConfirmDlg?.close(); release(); sim()?.board(); });
+  dlg.addEventListener('close', () => guardBoardBtn(3000));
+  guardBoardBtn(3000);
   promptEl.addEventListener('click', interact);
 
   // Experiments: the owner runs the minigame next to the block. web/experiment-run.js mounts it in #minigame-dialog
@@ -3019,12 +3040,14 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const owner = ui.crew.find(c => c.id === e.crew);
     if (document.pointerLockElement) document.exitPointerLock();
     s.keys.clear();
+    if (window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.startExperiment?.({ expId: e.id });
     window.ASTRO_RUN.playInDialog({ run, id: e.id, crewName: owner.name, onFinish: result => finishExperiment(e.id, result) });
   }
   $s('minigame-close').addEventListener('click', () => dlg.close());
   function markDone(b) { b.userData.done = true; b.userData.beam.visible = false; b.userData.gem.material.color.set(0x7edac2); b.userData.tag.classList.add('done'); }
   function finishExperiment(id, result) {
     if (!id || isDone(id)) return;
+    if (window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.finishExperiment?.({ expId: id, stars: result?.stars ?? 0, bot: false });
     sim()?.completeSurfaceTask(id, undefined, result?.stars ?? 0); s.prompt = '';
     const b = world.blocks.find(x => x.userData.exp.id === id);
     if (b && isDone(id)) markDone(b);

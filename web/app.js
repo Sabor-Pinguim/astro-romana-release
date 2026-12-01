@@ -2759,9 +2759,11 @@
       const e = window.ASTRO_EXPERIMENTS?.byId(id);
       if (!e || !flight.orbit?.active || state.run.results[id] || !mineHere(e)) return;
       if (net.mode === 'solo') orbitBots?.take(id); // taking over an AI seat stops its bot
+      else net.startExperiment?.({ expId: id });
       RUN().playInDialog({
         run: state.run, id, crewName: crewNameOf(e.crew),
         onFinish: r => {
+          if (net.mode !== 'solo') net.finishExperiment?.({ expId: id, stars: r.stars, bot: false });
           if (net.isGuest) { net.act('exp', id, r.stars); RUN().record(state.run, id, { stars: r.stars, by: net.you?.id }); renderFlightUI(); }
           else recordOrbit(id, r.stars, net.you?.id ?? 'solo');
         },
@@ -2839,11 +2841,13 @@
       }
       const done = (stars, by, bot) => {
         if (!RUN().record(state.run, id, { stars, by, bot })) return;
+        if (net.mode !== 'solo') net.finishExperiment?.({ expId: id, stars, bot: !!bot });
         logFlight(t(bot ? 'experiments.common.botDone' : 'experiments.common.done', { name: crewNameOf('helena'), title: expTitle(id), stars: RUN().stars(stars) }));
       };
       if (net.mode === 'solo' || humanSeat('helena')) {
         flight.descentHold = true;
         logFlight(t('experiments.descent.log', { name: crewNameOf('helena') }));
+        if (net.mode !== 'solo') net.startExperiment?.({ expId: id });
         RUN().playInDialog({
           run: state.run, id, crewName: crewNameOf('helena'),
           onFinish: r => done(r.stars, net.you?.id ?? 'solo', false),
@@ -3705,7 +3709,18 @@
       surf.stranded = [];
       surf.strandedIds = [];
       // The surface experiments of this run (a jump straight to the surface still gets a draw of its own).
-      if (RUN() && !state.run) state.run = RUN().create({ difficulty: state.difficulty, ...runConsequences(flight.design) });
+      if (RUN() && !state.run) {
+        state.run = RUN().create({ difficulty: state.difficulty, ...runConsequences(flight.design) });
+        if (net.isHost) {
+          net.startMission?.({
+            site: state.site,
+            difficulty: state.difficulty,
+            design: { ...flight.design, maxStars: state.run.consequences?.maxStars ?? 3 },
+            experiments: state.run.experiments,
+            runSeed: state.run.seed,
+          });
+        }
+      }
       surf.run = state.run;
       surf.tasks = RUN() && state.run ? RUN().tasks(state.run, 'surface') : SURFACE_TASKS;
       for (const task of surf.tasks) if (state.run?.results[task.id]) surf.completed.add(task.id);
@@ -3975,7 +3990,12 @@
         players: lbPlayers,
         createdAt: Date.now(),
       };
-      submitAndShowResultsLeaderboard(lbRecord);
+      submitAndShowResultsLeaderboard(lbRecord, {
+        flightStability: flight.stability,
+        flightScore: flight.score,
+        timerSec: surf.timerSec,
+        strandedIds: surf.strandedIds,
+      });
     }
 
     // Mission failed: on the pad (liftoffOf: no ignition, or thrust below weight) or after a Δv abort (abortOf: no orbit,
@@ -4507,7 +4527,7 @@
     }).join('');
   }
 
-  function submitAndShowResultsLeaderboard(record) {
+  function submitAndShowResultsLeaderboard(record, missionPayload) {
     if (record.mode === 'solo') {
       if (lastSubmittedMissionId !== record.id) {
         lastSubmittedMissionId = record.id;
@@ -4518,7 +4538,7 @@
     if (net.isHost) {
       if (lastSubmittedMissionId !== record.id) {
         lastSubmittedMissionId = record.id;
-        net.submitScore?.(record).catch(() => null);
+        if (missionPayload) net.finishMission?.(missionPayload);
       }
     }
   }

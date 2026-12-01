@@ -106,6 +106,12 @@
     expired: 'The room expired.', server: 'The room server restarted.', replaced: 'This seat was opened in another tab.',
     'too-many-rooms': 'The room server is full. Try again later.', kicked: 'The host removed you from the room.',
     'host-offline': 'The host is temporarily offline — waiting to reconnect.',
+    'name-not-allowed': 'That astronaut name is not allowed.',
+    'room-name-not-allowed': 'That room name is not allowed.',
+    'chat-rate-limited': 'You are sending messages too fast.',
+    banned: 'Your connection is banned from this server.',
+    maintenance: 'The server is in maintenance mode. Try again shortly.',
+    'client-outdated': 'Your game version is outdated. Please reload the page.',
   };
   const listeners = new Map();
   const fire = (type, ...args) => (listeners.get(type) || []).forEach(fn => { try { fn(...args); } catch (err) { console.error('ASTRO_NET listener failed:', err); } });
@@ -115,7 +121,7 @@
     if (room) return room;
     if (!window.RoomClient || !url) return null;
     room = new RoomClient({ url });
-    for (const type of ['welcome', 'peers', 'phase', 'state', 'event', 'act', 'pose', 'msg', 'status', 'closed', 'error']) room.on(type, (...args) => fire(type, ...args));
+    for (const type of ['welcome', 'peers', 'phase', 'state', 'event', 'act', 'pose', 'msg', 'chat', 'mission_started', 'exp_recorded', 'mission_recorded', 'status', 'closed', 'error']) room.on(type, (...args) => fire(type, ...args));
     return room;
   }
   const inRoom = () => isEnabled() && !!room?.inRoom;
@@ -234,8 +240,8 @@
     peerOf: seat => (inRoom() ? room.peers.find(p => p.seat === seat) : null) || null,
     // My crew member, or an AI one while I am the host (solo counts as host).
     owns: seat => !inRoom() ? true : room.you.seat === seat || (room.isHost && !room.peers.some(p => p.seat === seat)),
-    create: (phase, opts = {}) => client()?.create({ phase, ...opts, meta: { name: getPlayerName(), ...(opts.meta || {}) } }),
-    join: (code, opts = {}) => client()?.join(code, { ...opts, meta: { name: getPlayerName(), ...(opts.meta || {}) } }),
+    create: (phase, opts = {}) => client()?.create({ phase, ...opts, clientVersion: window.ASTRO_VERSION || '', meta: { name: getPlayerName(), ...(opts.meta || {}) } }),
+    join: (code, opts = {}) => client()?.join(code, { ...opts, clientVersion: window.ASTRO_VERSION || '', meta: { name: getPlayerName(), ...(opts.meta || {}) } }),
     leave() { room?.leave(); },
     setPhase: phase => inRoom() && room.isHost && room.setPhase(phase),
     setState: (key, data) => inRoom() && room.isHost && room.setState(key, data),
@@ -243,6 +249,11 @@
     act: (name, ...args) => inRoom() && !room.isHost && room.act({ name, args }),
     pose: data => inRoom() && room.pose(data),
     send: (data, to) => inRoom() && room.send(data, to),
+    sendChat: text => inRoom() && room.sendChat(text),
+    startMission: data => inRoom() && room.isHost && room.startMission(data),
+    startExperiment: data => inRoom() && room.startExperiment(data),
+    finishExperiment: data => inRoom() && room.finishExperiment(data),
+    finishMission: data => inRoom() && room.isHost && room.finishMission(data),
     setSeat: seat => inRoom() && room.setSeat(seat),
     kick: id => inRoom() && room.isHost && id !== room.you.id && room.kick(id), // host: remove a player from the room
     listRooms: () => apiJson('/api/rooms'),
