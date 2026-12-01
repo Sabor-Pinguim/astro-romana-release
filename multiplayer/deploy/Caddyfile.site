@@ -17,6 +17,11 @@ handle /api/* {
 	reverse_proxy 127.0.0.1:8787
 }
 
+# Never expose the admin panel UI on the production VM (admins run it locally from file:// or localhost).
+handle /multiplayer/admin* {
+	respond 404
+}
+
 # Everything else: the game as static files, straight from the repository checkout. The rooms test page is at
 # /multiplayer/demo/ and finds the server at wss://<this host>/ws on its own.
 handle {

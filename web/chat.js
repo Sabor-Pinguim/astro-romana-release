@@ -251,24 +251,28 @@
     lastSentAt = now;
 
     const n = net();
-    const me = n.peers?.find(p => p.id === n.you?.id) || {
-      id: n.you?.id,
-      seat: n.seat,
-      meta: { name: n.getPlayerName?.() },
-    };
-    const id = `${n.you?.id || 'me'}-${now}-${++seq}`;
-    const entry = {
-      id,
-      sys: false,
-      name: senderName(me),
-      seat: n.seat || '',
-      mine: true,
-      text,
-      ts: now,
-    };
-    pushMessage(entry, { announce: false });
-    n.send({ k: 'chat', id, text, ts: now }, 'others');
-    if (n.isHost) syncHistoryToRoom();
+    if (n.sendChat) {
+      n.sendChat(text);
+    } else {
+      const me = n.peers?.find(p => p.id === n.you?.id) || {
+        id: n.you?.id,
+        seat: n.seat,
+        meta: { name: n.getPlayerName?.() },
+      };
+      const id = `${n.you?.id || 'me'}-${now}-${++seq}`;
+      const entry = {
+        id,
+        sys: false,
+        name: senderName(me),
+        seat: n.seat || '',
+        mine: true,
+        text,
+        ts: now,
+      };
+      pushMessage(entry, { announce: false });
+      n.send({ k: 'chat', id, text, ts: now }, 'others');
+      if (n.isHost) syncHistoryToRoom();
+    }
     if (rawText === undefined) inputEl.value = '';
     render();
     return true;
@@ -313,7 +317,7 @@
         hidePeek();
         activeRoomCode = code;
       }
-      hydrateCached(n.cached?.chat?.messages);
+      hydrateCached(m?.chat || n.cached?.chat?.messages);
       knownPeers = new Map();
       for (const p of (n.peers || [])) {
         knownPeers.set(p.id, { id: p.id, name: senderName(p), seat: p.seat, host: !!p.host });
@@ -387,6 +391,26 @@
 
     n.on('state', (key, data) => {
       if (key === 'chat' && hydrateCached(data?.messages)) render();
+    });
+
+    n.on('chat', message => {
+      if (!message || typeof message.text !== 'string') return;
+      const text = cleanText(message.text);
+      if (!text) return;
+      const id = typeof message.id === 'string' && message.id
+        ? message.id.slice(0, 64)
+        : `msg-${message.from?.id || 'peer'}-${message.ts || Date.now()}-${++seq}`;
+      const mine = Boolean(message.from?.id && n.you?.id && message.from.id === n.you.id);
+      const added = pushMessage({
+        id,
+        sys: false,
+        name: cleanText(message.name || '') || senderName(message.from),
+        seat: typeof message.seat === 'string' ? message.seat : (message.from?.seat || ''),
+        mine,
+        text,
+        ts: Number(message.ts) || Date.now(),
+      }, { announce: !mine });
+      if (added) render();
     });
 
     n.on('msg', (data, from) => {

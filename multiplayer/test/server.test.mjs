@@ -230,15 +230,16 @@ test('SQLite leaderboard records missions, deduplicates, filters, and ranks play
   });
   assert.equal(badOrigin.status, 403);
 
-  const invalid = await fetch(`${server.http}/api/leaderboard`, {
+  const postBlocked = await fetch(`${server.http}/api/leaderboard`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://game.example' },
     body: JSON.stringify({ id: 'bad', mode: 'multiplayer' }),
   });
-  assert.equal(invalid.status, 400);
+  assert.equal(postBlocked.status, 403);
+  assert.equal((await postBlocked.json()).error, 'server-managed');
 
   const m1 = {
     id: 'mission-test-001', roomCode: 'ABCD', mode: 'multiplayer', site: 'jezero', difficulty: 'normal',
-    grade: 'S+', teamScore: 1240, tasksDone: 4, tasksTotal: 4, strandedCount: 0,
+    grade: 'S+', teamScore: 1240, tasksDone: 4, tasksTotal: 4, strandedCount: 0, verified: true,
     players: [
       { playerName: 'Ana', seat: 'helena', score: 380, grade: 'S+', stranded: false },
       { playerName: 'Bia', seat: 'lucas', score: 340, grade: 'A', stranded: false },
@@ -246,18 +247,15 @@ test('SQLite leaderboard records missions, deduplicates, filters, and ranks play
   };
   const m2 = {
     id: 'mission-test-002', roomCode: 'EFGH', mode: 'multiplayer', site: 'gale', difficulty: 'hard',
-    grade: 'A', teamScore: 990, tasksDone: 3, tasksTotal: 4, strandedCount: 1,
+    grade: 'A', teamScore: 990, tasksDone: 3, tasksTotal: 4, strandedCount: 1, verified: true,
     players: [
       { playerName: 'Ana', seat: 'maya', score: 310, grade: 'A', stranded: false },
       { playerName: 'Caio', seat: 'oscar', score: 0, grade: 'F', stranded: true },
     ],
   };
-  const post1 = await fetch(`${server.http}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://game.example' }, body: JSON.stringify(m1) });
-  assert.equal(post1.status, 201);
-  const dup = await fetch(`${server.http}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://game.example' }, body: JSON.stringify(m1) });
-  assert.equal(dup.status, 200);
-  assert.equal((await dup.json()).duplicate, true);
-  await fetch(`${server.http}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://game.example' }, body: JSON.stringify(m2) });
+  assert.equal(server.db.recordMission(m1).recorded, true);
+  assert.equal(server.db.recordMission(m1).duplicate, true);
+  assert.equal(server.db.recordMission(m2).recorded, true);
 
   const missionsAll = await (await fetch(`${server.http}/api/leaderboard?tab=missions`)).json();
   assert.equal(missionsAll.entries.length, 2);
@@ -287,26 +285,23 @@ test('SQLite leaderboard records missions, deduplicates, filters, and ranks play
   assert.equal(health.missionsRecorded, 2);
 }));
 
-test('Leaderboard keeps the drawn experiments, run seed and score multiplier; rejects bad ones', () => withServer({}, async server => {
+test('Leaderboard keeps the drawn experiments, run seed and score multiplier; rejects client POST', () => withServer({}, async server => {
   const post = body => fetch(`${server.http}/api/leaderboard`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const base = {
-    id: 'mission-exp-0001', mode: 'solo', site: 'gale', difficulty: 'hard', grade: 'A', teamScore: 1500, tasksDone: 8, tasksTotal: 8,
+    id: 'mission-exp-0001', mode: 'multiplayer', site: 'gale', difficulty: 'hard', grade: 'A', teamScore: 1500, tasksDone: 8, tasksTotal: 8, strandedCount: 0,
     players: [{ playerName: 'Ana', seat: 'maya', score: 420, grade: 'A', stranded: false }],
   };
+  assert.equal((await post(base)).status, 403);
   const experiments = [{ id: 'H-O2', stars: 3 }, { id: 'H-S1', stars: 2 }, { id: 'L-O1', stars: 1, bot: true }, { id: 'M-S3', stars: 0 }];
-  assert.equal((await post({ ...base, experiments, runSeed: 123456, scoreMultiplier: 1.5 })).status, 201);
-  assert.equal((await post({ ...base, id: 'mission-exp-0002', experiments: [{ id: 'X-S9', stars: 2 }] })).status, 400);
-  assert.equal((await post({ ...base, id: 'mission-exp-0003', experiments: [{ id: 'H-S1', stars: 4 }] })).status, 400);
-  assert.equal((await post({ ...base, id: 'mission-exp-0004', experiments: [{ id: 'H-S1', stars: 1 }, { id: 'H-S1', stars: 2 }] })).status, 400);
-  assert.equal((await post({ ...base, id: 'mission-exp-0005', scoreMultiplier: 2 })).status, 400);
-  assert.equal((await post({ ...base, id: 'mission-exp-0006', runSeed: -1 })).status, 400);
-  assert.equal((await post({ ...base, id: 'mission-exp-0007', teamScore: 900 })).status, 201); // older clients: no new fields
+  server.db.recordMission({ ...base, experiments, runSeed: 123456, scoreMultiplier: 1.5, verified: true });
+  server.db.recordMission({ ...base, id: 'mission-exp-0007', teamScore: 900 });
 
   const entries = (await (await fetch(`${server.http}/api/leaderboard?tab=missions`)).json()).entries;
   assert.equal(entries.length, 2);
   assert.deepEqual(entries[0].experiments, experiments);
   assert.equal(entries[0].runSeed, 123456);
   assert.equal(entries[0].scoreMultiplier, 1.5);
+  assert.equal(entries[0].verified, true);
   assert.equal(entries[1].experiments, null);
   assert.equal(entries[1].scoreMultiplier, null);
 }));

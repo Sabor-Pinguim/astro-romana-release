@@ -11,6 +11,17 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.0] - 2026-12-01
+
+### Added
+- **Authoritative multiplayer mission & anti-cheat (`multiplayer/mission.mjs`, `multiplayer/rooms.mjs`, `multiplayer/server.mjs` — room server `1.1.0`):** Moved mission lifecycle (`mission_start`, `exp_start`, `exp_finish`, `mission_finish`) and score calculation to the server with seat ownership, minimum experiment duration, restart star caps, pose bounds/speed checks, and SQLite `verified` flag.
+- **Server-side chat & name moderation (`multiplayer/moderation.mjs`, `web/chat.js`, `web/net.js`, `web/locales/{en,pt,es}.js`):** Native `{ t: 'chat' }` channel with room history, cooldown/anti-flood, `***` word censoring (PT-BR/EN/ES with accent/leet normalization), and blocked profane/reserved player & room names.
+- **Local-only multi-server Admin Panel (`multiplayer/admin/`, `/api/admin/*`, `multiplayer/db.mjs`, `multiplayer/deploy/Caddyfile.site`):** Authenticated admin dashboard (IP bans, custom filter words, room/peer kick & close, maintenance mode, security & audit logs, leaderboard moderation, server restart) restricted to `file://`/`localhost` and blocked on production Caddy (`/multiplayer/admin*` → 404).
+- **EVA accidental-exit guard (`index.html`, `web/views.js`, `web/locales/{en,pt,es}.js`):** Added a 3-second cooldown on `#surface-board` upon entering Mars surface or closing any minigame, plus a confirmation modal (`#board-confirm-dialog`).
+
+### Changed
+- **Global leaderboard security (`multiplayer/server.mjs`, `web/app.js`):** Closed client `POST /api/leaderboard` (`403 server-managed`); solo missions now save exclusively to local `localStorage` while global rankings record only server-verified multiplayer missions.
+
 ## [1.14.0] - 2026-11-30
 
 ### Added
