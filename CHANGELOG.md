@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.2] - 2026-12-02
+
+### Security
+- **Dev dependencies (`package-lock.json`):** Updated transitive dev dependency `cross-spawn` (`7.0.6` → `7.1.2`) to resolve `npm audit` vulnerability.
+
 ## [1.15.1] - 2026-12-02
 
 ### Fixed
