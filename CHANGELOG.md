@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.5] - 2026-12-02
+
+### Changed
+- **Faster responsive layout audit (`tools/web/mobile-audit.mjs`, `tools/web/lib/browser.mjs`):** Reused a single loaded page across all 6 viewports via in-place `Emulation.setDeviceMetricsOverride` (reducing full page + WebGL loads from 12 to 2), used `deviceScaleFactor: 1` and `prefers-reduced-motion: reduce` when not capturing screenshots, enabled static-server HTTP caching, trimmed fixed sleeps, and added an optional `--profile` timing flag.
+- **Parallel CI E2E jobs (`.github/workflows/ci.yml`):** Split `e2e-smoke` and `responsive-audit` into independent parallel jobs converging on the `checks` gate.
+
 ## [1.15.4] - 2026-12-02
 
 ### Added

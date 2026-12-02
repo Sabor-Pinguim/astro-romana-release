@@ -67,7 +67,10 @@ export function startStaticServer(root = ROOT) {
         const target = stat?.isDirectory() ? path.join(filePath, 'index.html') : filePath;
         const data = await fs.readFile(target);
         const ext = path.extname(target).toLowerCase();
-        res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+        res.writeHead(200, {
+          'Content-Type': MIME[ext] || 'application/octet-stream',
+          'Cache-Control': 'public, max-age=300',
+        });
         res.end(data);
       } catch {
         res.writeHead(404).end('Not found');
@@ -90,6 +93,8 @@ function launchBrowserOnce(bin, userDataDir, timeoutMs) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
       '--mute-audio',
       // CI runners have no GPU: software WebGL (SwiftShader) keeps the 3D surface running; no sandbox / small /dev/shm inside the VM.
       ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
