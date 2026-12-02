@@ -1,10 +1,11 @@
 # Parallel multi-layer CI pipeline for Astro Romana.
-# Five independent jobs run in parallel and converge into the single `checks` gate required by the main ruleset:
+# Six independent jobs run in parallel and converge into the single `checks` gate required by the main ruleset:
 #   1. static-and-experiments : eslint, imports, version, i18n, and 21 minigame generator/solver suites
 #   2. assets-and-security    : GLB/WAV/terrain manifest validation + production dependency audit
 #   3. server-tests           : multiplayer room server test suite
-#   4. e2e-smoke              : full headless mission smoke test + responsive mobile audit
-#   5. prod-bundle-verify     : production artifact assembly (Dev Mode stripped) + zero-404 boot check
+#   4. e2e-smoke              : full headless mission smoke test
+#   5. responsive-audit       : responsive mobile & desktop layout audit (6 viewports)
+#   6. prod-bundle-verify     : production artifact assembly (Dev Mode stripped) + zero-404 boot check
 name: CI
 
 on:
@@ -91,7 +92,7 @@ jobs:
 
   e2e-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -104,6 +105,18 @@ jobs:
         run: npm run web:smoke
         env:
           CHROME_BIN: /usr/bin/google-chrome
+
+  responsive-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
       - name: Responsive mobile & desktop layout audit (6 viewports, fail on JS errors or hOverflow)
         run: npm run web:audit:mobile -- --fail-on-errors
         env:
@@ -133,12 +146,13 @@ jobs:
       - assets-and-security
       - server-tests
       - e2e-smoke
+      - responsive-audit
       - prod-bundle-verify
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all CI jobs succeeded
         run: |
-          RESULTS="${{ needs.static-and-experiments.result }} ${{ needs.assets-and-security.result }} ${{ needs.server-tests.result }} ${{ needs.e2e-smoke.result }} ${{ needs.prod-bundle-verify.result }}"
+          RESULTS="${{ needs.static-and-experiments.result }} ${{ needs.assets-and-security.result }} ${{ needs.server-tests.result }} ${{ needs.e2e-smoke.result }} ${{ needs.responsive-audit.result }} ${{ needs.prod-bundle-verify.result }}"
           echo "Job results: $RESULTS"
           for r in $RESULTS; do
             if [ "$r" != "success" ]; then

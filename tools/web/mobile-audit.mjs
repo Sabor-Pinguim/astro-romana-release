@@ -26,6 +26,7 @@ const failOnErrors = args.includes('--fail-on-errors');
 // It exists because FLT-01, SURF-01 and GAME-01 broke every mission in one commit (AUDITORIA.md REPO-01).
 const smoke = args.includes('--smoke');
 const saveScreenshots = args.includes('--screenshots');
+const profile = args.includes('--profile');
 // --lang pt|es|en: audit in that language (Portuguese and Spanish run 20–30% longer than English); --pseudo: with
 // pseudo-localization (web/i18n.js), every text about a third longer, to catch text that does not fit.
 const langIdx = args.indexOf('--lang');
@@ -95,8 +96,25 @@ const MEASURE_EXPR = `(function(isMobile){
   return { vw, vh, hOverflow: Math.max(0, hOverflow), offRight: offRight.slice(0, 6), clipped, smallTouch };
 })`;
 
+async function applyViewport(cdp, sessionId, vp, state) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: vp.width,
+    height: vp.height,
+    // CSS layout measurements are in CSS pixels; scale=1 avoids 4x–9x software WebGL (SwiftShader) pixel work on CI.
+    deviceScaleFactor: saveScreenshots ? vp.scale : 1,
+    mobile: vp.mobile,
+  }, sessionId);
+  if (state.mobile !== vp.mobile) {
+    state.mobile = vp.mobile;
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: vp.mobile, maxTouchPoints: vp.mobile ? 5 : 1 }, sessionId);
+    if (vp.mobile) {
+      await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' }, sessionId);
+    }
+  }
+}
+
 async function auditScreen(cdp, sessionId, vp, stageName, errors) {
-  await delay(saveScreenshots ? 600 : 180);
+  await delay(saveScreenshots ? 600 : 40);
   const res = await cdp.send('Runtime.evaluate', {
     expression: MEASURE_EXPR + `(${vp.mobile})`,
     returnByValue: true,
@@ -110,30 +128,23 @@ async function auditScreen(cdp, sessionId, vp, stageName, errors) {
   return { viewport: vp.name, stage: stageName, ...data, errors: errors.splice(0) };
 }
 
-async function runViewport(cdp, baseUrl, vp) {
-  const { browserContextId } = await cdp.send('Target.createBrowserContext', {});
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
+async function runAudit(cdp, baseUrl, viewports) {
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const errors = [];
 
+  const vpState = { mobile: null };
   await cdp.send('Page.enable', {}, sessionId);
   await cdp.send('Runtime.enable', {}, sessionId);
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: vp.width,
-    height: vp.height,
-    deviceScaleFactor: vp.scale,
-    mobile: vp.mobile,
-  }, sessionId);
-  if (vp.mobile) {
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId);
-    await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' }, sessionId);
-  }
+  await applyViewport(cdp, sessionId, viewports[0], vpState);
 
   if (auditLang) {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('astro-romana-settings', JSON.stringify({ language: '${auditLang}' })); } catch {}` }, sessionId);
   }
 
-  if (smoke) await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, sessionId);
+  if (smoke || !saveScreenshots) {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, sessionId);
+  }
 
   cdp.on('Runtime.exceptionThrown', p => {
     errors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'Runtime exception');
@@ -144,13 +155,13 @@ async function runViewport(cdp, baseUrl, vp) {
 
   const navigate = async url => {
     const loaded = new Promise(resolve => {
-      const timer = setTimeout(resolve, 6000);
-      const listener = () => { clearTimeout(timer); resolve(); };
+      const listener = () => { clearTimeout(timer); cdp.off('Page.loadEventFired', listener, sessionId); resolve(); };
+      const timer = setTimeout(() => { cdp.off('Page.loadEventFired', listener, sessionId); resolve(); }, 10000);
       cdp.on('Page.loadEventFired', listener, sessionId);
     });
     await cdp.send('Page.navigate', { url }, sessionId);
     await loaded;
-    await delay(350);
+    if (saveScreenshots) await delay(350);
   };
 
   const click = async selector => {
@@ -164,52 +175,73 @@ async function runViewport(cdp, baseUrl, vp) {
     while (Date.now() - start < timeoutMs) {
       const res = await cdp.send('Runtime.evaluate', { expression: `Boolean(${expr})`, returnByValue: true }, sessionId);
       if (res.result?.value) return true;
-      await delay(80);
+      await delay(60);
     }
     errors.push(`Timeout waiting for ${label}`);
     return false;
   };
 
   const results = [];
+  const t0 = Date.now();
+  let lastT = t0;
+  const mark = label => {
+    if (!profile) return;
+    const now = Date.now();
+    console.log(`  [profile] ${label}: +${now - lastT}ms (total ${now - t0}ms)`);
+    lastT = now;
+  };
+  // Audit the current screen across every viewport in-place (reusing the already-loaded DOM & WebGL context).
+  const auditAllViewports = async (stageName, afterVp = null) => {
+    for (const vp of viewports) {
+      await applyViewport(cdp, sessionId, vp, vpState);
+      results.push(await auditScreen(cdp, sessionId, vp, stageName, errors));
+      if (afterVp) await afterVp(vp);
+    }
+    mark(stageName);
+  };
+
   await navigate(`${baseUrl}/index.html${pseudoQuery ? `?${pseudoQuery}` : ''}`);
+  mark('navigate(index)');
   await waitFor(`document.querySelector('#menu.active')`, '#menu.active');
   if (smoke) await waitFor(`/^v\\d+\\.\\d+\\.\\d+$/.test(document.getElementById('menu-version')?.textContent) && document.getElementById('menu-version').textContent === 'v' + window.ASTRO_VERSION`, 'the menu version label (web/version.js)', 3000);
-  results.push(await auditScreen(cdp, sessionId, vp, '01-menu', errors));
+  await auditAllViewports('01-menu');
 
   await click('#play-button');
   await waitFor(`document.querySelector('#lobby.active') && !document.querySelector('#lobby-step-mode').hidden`, '#lobby-step-mode');
-  results.push(await auditScreen(cdp, sessionId, vp, '02-lobby-mode', errors));
+  await auditAllViewports('02-lobby-mode');
 
   await click('#mode-solo-btn');
   await waitFor(`!document.querySelector('#lobby-step-difficulty').hidden`, '#lobby-step-difficulty');
-  results.push(await auditScreen(cdp, sessionId, vp, '03-lobby-difficulty', errors));
+  await auditAllViewports('03-lobby-difficulty');
 
   await click('[data-lobby-step="destination"]');
   await waitFor(`!document.querySelector('#lobby-step-destination').hidden`, '#lobby-step-destination');
-  results.push(await auditScreen(cdp, sessionId, vp, '04-lobby-destination', errors));
+  await auditAllViewports('04-lobby-destination');
 
   await click('[data-lobby-step="site"]');
   await waitFor(`!document.querySelector('#lobby-step-site').hidden`, '#lobby-step-site');
-  results.push(await auditScreen(cdp, sessionId, vp, '05-lobby-site', errors));
+  await auditAllViewports('05-lobby-site');
 
   await click('[data-lobby-step="crew"]');
   await waitFor(`!document.querySelector('#lobby-step-crew').hidden`, '#lobby-step-crew');
-  results.push(await auditScreen(cdp, sessionId, vp, '06-lobby-crew', errors));
+  await auditAllViewports('06-lobby-crew');
 
   await click('#lobby-next');
   await waitFor(`document.querySelector('#planner.active')`, '#planner.active');
   await click('#wizard-prompt-dismiss');
-  await delay(140);
-  results.push(await auditScreen(cdp, sessionId, vp, '07-planner', errors));
-  if (vp.width <= 640) {
-    await click('[data-planner-tab="catalog"]');
-    results.push(await auditScreen(cdp, sessionId, vp, '07b-planner-parts', errors));
-    await click('[data-planner-tab="telemetry"]');
-    results.push(await auditScreen(cdp, sessionId, vp, '07c-planner-telemetry', errors));
-  } else if (vp.height <= 500) {
-    await click('[data-planner-tab="telemetry"]');
-    results.push(await auditScreen(cdp, sessionId, vp, '07c-planner-telemetry', errors));
-  }
+  await auditAllViewports('07-planner', async vp => {
+    if (vp.width <= 640) {
+      await click('[data-planner-tab="catalog"]');
+      results.push(await auditScreen(cdp, sessionId, vp, '07b-planner-parts', errors));
+      await click('[data-planner-tab="telemetry"]');
+      results.push(await auditScreen(cdp, sessionId, vp, '07c-planner-telemetry', errors));
+      await click('[data-planner-tab="rocket"]');
+    } else if (vp.height <= 500) {
+      await click('[data-planner-tab="telemetry"]');
+      results.push(await auditScreen(cdp, sessionId, vp, '07c-planner-telemetry', errors));
+      await click('[data-planner-tab="rocket"]');
+    }
+  });
 
   if (smoke) {
     // The launch pad cutscene, jumped to its end (FLT-01 hung it forever).
@@ -246,22 +278,23 @@ async function runViewport(cdp, baseUrl, vp) {
 
   await cdp.send('Runtime.evaluate', { expression: `window.ASTRO?.jumpCockpit?.(0)` }, sessionId);
   await waitFor(`document.querySelector('#cockpit.active')`, '#cockpit.active');
-  results.push(await auditScreen(cdp, sessionId, vp, '08-cockpit-liftoff', errors));
+  await auditAllViewports('08-cockpit-liftoff');
 
   await cdp.send('Runtime.evaluate', { expression: `window.ASTRO?.jumpCockpit?.(2)` }, sessionId);
-  await delay(180);
-  results.push(await auditScreen(cdp, sessionId, vp, '09-cockpit-dock', errors));
+  await auditAllViewports('09-cockpit-dock');
 
   await cdp.send('Runtime.evaluate', { expression: `window.ASTRO?.jumpResults?.()` }, sessionId);
   await waitFor(`document.querySelector('#results.active')`, '#results.active');
-  results.push(await auditScreen(cdp, sessionId, vp, '10-results', errors));
+  await auditAllViewports('10-results');
 
   await navigate(`${baseUrl}/index.html?${pseudoQuery}audit=surface#surface-jezero`);
+  mark('navigate(surface)');
   await waitFor(`document.querySelector('#surface.active')`, '#surface.active', 12000);
   await waitFor(`document.querySelectorAll('#surface-goals li').length > 0`, '#surface-goals items', 12000);
+  mark('surface-ready');
   await click('#surface-start');
-  await delay(250);
-  results.push(await auditScreen(cdp, sessionId, vp, '11-surface', errors));
+  if (saveScreenshots) await delay(250);
+  await auditAllViewports('11-surface');
 
   if (smoke) {
     // The player's experiments (GAME-01 threw on completion), then boarding and the results screen.
@@ -275,11 +308,10 @@ async function runViewport(cdp, baseUrl, vp) {
     if (!done.result?.value) errors.push(`Surface experiments did not complete: ${done.exceptionDetails?.exception?.description?.split('\n')[0] ?? JSON.stringify(done.result?.value)}`);
     await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_SIM.board()` }, sessionId);
     await waitFor(`document.querySelector('#results.active')`, '#results.active after boarding', 20000);
-    results.push(await auditScreen(cdp, sessionId, vp, '12-results-after-mission', errors));
+    results.push(await auditScreen(cdp, sessionId, viewports[0], '12-results-after-mission', errors));
   }
 
   await cdp.send('Target.closeTarget', { targetId });
-  await cdp.send('Target.disposeBrowserContext', { browserContextId });
   return results;
 }
 
@@ -297,11 +329,8 @@ async function main() {
     const launched = await launchBrowser(browserBin, userDataDir);
     proc = launched.proc;
     cdp = await connectCDP(launched.wsUrl);
-    const all = [];
     const viewports = smoke ? VIEWPORTS.filter(vp => vp.name === '1440x900') : VIEWPORTS;
-    for (const vp of viewports) {
-      all.push(...await runViewport(cdp, baseUrl, vp));
-    }
+    const all = await runAudit(cdp, baseUrl, viewports);
     if (smoke) {
       const errors = all.flatMap(r => r.errors.map(e => `[${r.stage}] ${e}`));
       const unique = [...new Set(errors)];
