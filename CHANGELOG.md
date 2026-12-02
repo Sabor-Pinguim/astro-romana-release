@@ -11,6 +11,18 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.4] - 2026-12-02
+
+### Added
+- **Admin room chat viewer & GM messaging (`multiplayer/rooms.mjs`, `multiplayer/server.mjs`, `multiplayer/admin/admin.{js,css}`, `web/chat.js`, `web/styles.css` — room server `1.1.2`):** Added `GET /api/admin/rooms/:code/chat` (silent inspection logged to admin audit) and `POST /api/admin/rooms/:code/chat` to send highlighted `GM` messages into active rooms, with `Chat (N)` viewer and `Send as GM` form in the Active Rooms tab and a `GM` badge in the in-game chat.
+- **Room password visibility toggle (`index.html`, `web/app.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`):** Added show/hide password toggle buttons on both room creation (`#mp-room-password`) and protected room join (`#room-pw-input`).
+
+### Changed
+- **Admin Anti-Cheat & Logs organization (`multiplayer/admin/admin.{js,css}`):** Replaced the flat events table with KPI summary cards, category/type/room/search filters, collapsible grouping (`By Room`, `By Type`, and paginated `Timeline`), quick room/IP filtering, one-click `Ban IP` prefill, and a collapsible searchable Admin Audit Log.
+
+### Fixed
+- **Stale room password draft (`web/app.js`):** Cleared `draftRoomPassword` when creating a room succeeds, leaving a room, or when the room closes so new rooms no longer pre-fill the previous room's password.
+
 ## [1.15.3] - 2026-12-02
 
 ### Security

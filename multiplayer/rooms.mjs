@@ -306,6 +306,7 @@ export class RoomHub {
       ...this.summary(r),
       isPrivate: r.isPrivate,
       joinable: r.joinable.includes(r.phase),
+      chatCount: r.chat.length,
       peers: [...r.peers.values()].map(p => ({
         id: p.id,
         seat: p.seat,
@@ -341,6 +342,42 @@ export class RoomHub {
     this.removePeer(room, target);
     targetConn?.send({ t: 'closed', reason });
     return true;
+  }
+
+  adminGetRoomChat(code) {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return null;
+    return {
+      code: room.code,
+      name: room.name,
+      phase: room.phase,
+      messages: room.chat.slice(),
+    };
+  }
+
+  adminSendChat(code, rawText, rawName = 'GM') {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return { ok: false, error: 'room-not-found' };
+    const maxLen = this.config.CHAT_MAX_LEN ?? 200;
+    const text = sanitizeText(rawText, maxLen);
+    if (!text) return { ok: false, error: 'empty-message' };
+    const name = sanitizeText(rawName, 20) || 'GM';
+    const now = this.now();
+    const message = {
+      id: `gm-${now}-${randomBytes(2).toString('hex')}`,
+      from: { id: 'gm', seat: 'gm', host: false, meta: { name } },
+      name,
+      seat: 'gm',
+      text,
+      ts: now,
+      censored: false,
+      gm: true,
+    };
+    room.chat.push(message);
+    const maxHist = this.config.CHAT_HISTORY ?? 30;
+    if (room.chat.length > maxHist) room.chat.splice(0, room.chat.length - maxHist);
+    this.sendTo(room, () => true, { t: 'chat', message });
+    return { ok: true, message };
   }
 
   disconnectIp(ip, reason = 'banned') {

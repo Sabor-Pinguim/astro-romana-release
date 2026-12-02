@@ -292,6 +292,8 @@
           roomNameAria: 'Nome da sala',
           passwordPlaceholder: 'Senha (opcional)',
           passwordAria: 'Senha da sala',
+          showPassword: 'Mostrar senha',
+          hidePassword: 'Ocultar senha',
           privateToggle: 'Privada (só código)',
           createBtn: 'Criar sala (Anfitrião) →',
           playSoloBtn: 'Jogar Sozinho →',
