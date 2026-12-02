@@ -2459,6 +2459,15 @@
       // The experiments of this run (docs/experiments-implementation.md §3): 8 drawn now, 1 orbit + 1 ground per
       // crew member, each revealed only when it comes into play (Mars orbit, descent, surface).
       state.run = window.ASTRO_RUN ? window.ASTRO_RUN.create({ difficulty: state.difficulty, ...runConsequences(flight.design) }) : null;
+      if (net.isHost && state.run) {
+        net.startMission?.({
+          site: state.site,
+          difficulty: state.difficulty,
+          design: { ...flight.design, maxStars: state.run.consequences?.maxStars ?? 3 },
+          experiments: state.run.experiments,
+          runSeed: state.run.seed,
+        });
+      }
       flight.brownoutIn = null; flight.brownouts = 0; flight.pogoLogged = false;
 
       logFlight(t('cockpit.logs.deckOnline'));
@@ -2729,6 +2738,7 @@
     function startMarsOrbit() {
       flight.orbit = { active: true, done: false, left: ORBIT_WINDOW_S, bots: {} };
       orbitBots = RUN().bots(state.run, (id, res) => {
+        if (net.isHost) net.finishExperiment?.({ expId: id, stars: res.stars, bot: true });
         logFlight(t('experiments.common.botDone', { name: crewNameOf(window.ASTRO_EXPERIMENTS.byId(id).crew), title: expTitle(id), stars: RUN().stars(res.stars) }));
         renderFlightUI();
       });
@@ -2784,6 +2794,7 @@
         if (state.run.results[e.id]) continue;
         if (!humanSeat(e.crew)) {
           const plan = window.ASTRO_MINIGAMES.botResult(e.id, state.run.seed, state.run.level);
+          if (net.isHost) net.finishExperiment?.({ expId: e.id, stars: plan.stars, bot: true });
           RUN().record(state.run, e.id, { stars: plan.stars, by: 'bot', bot: true });
         } else RUN().record(state.run, e.id, { stars: 0, by: null });
       }
@@ -3769,6 +3780,7 @@
     function onSurfaceBotDone(id, res) {
       const task = surf.tasks.find(item => item.id === id);
       if (!surf.active || !task || surf.completed.has(id)) return;
+      if (net.isHost) net.finishExperiment?.({ expId: id, stars: res.stars, bot: true });
       surf.completed.add(id);
       syncSurface(true);
       crewToast(t('experiments.common.botDone', { name: crewNameOf(task.crew), title: task.title, stars: RUN().stars(res.stars) }));
@@ -4180,12 +4192,12 @@
       if (!net.isGuest || !o?.seed || o.active === false) return;
       flight.active = false;
       hideFlightCutscene();
-      if ($('#minigame-dialog')?.open) $('#minigame-dialog').close();
       surf.timerSec = o.timerSec; surf.completed = new Set(o.completed); surf.control = o.control; surf.active = o.active;
       const runChanged = Boolean(o.run && surf.run?.seed !== o.run.seed);
       if (o.run) state.run = o.run;
       else if (o.results && state.run) state.run.results = o.results;
       if (!guestSurface || surf.seed !== o.seed || state.screen !== 'surface' || runChanged) {
+        if ($('#minigame-dialog')?.open) $('#minigame-dialog').close();
         guestSurface = true; shownControl = '';
         flight.design ||= captureDesign();
         surf.stranded = []; surf.seed = o.seed;

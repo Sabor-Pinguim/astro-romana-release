@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Astro Romana · Server Admin</title>
+  <link rel="icon" type="image/svg+xml" href="../../web/favicon.svg">
   <link rel="stylesheet" href="./admin.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="dot"></span>
+      <span class="dot" aria-hidden="true"></span>
       <div>
+        <span class="eyebrow">Mission Control · Telemetry &amp; Moderation</span>
         <h1>Astro Romana · Server Admin</h1>
-        <p class="muted">Multi-server management, moderation &amp; anti-cheat monitor</p>
       </div>
     </div>
     <div class="topbar-actions">
@@ -52,7 +53,7 @@
       </label>
       <label>
         <span>Server URL</span>
-        <input id="srv-url" type="url" placeholder="http://localhost:8787" required>
+        <input id="srv-url" type="text" placeholder="https://v2.35-193-156-110.sslip.io" required>
       </label>
       <label>
         <span>Admin Token (stored in sessionStorage)</span>

@@ -1436,18 +1436,31 @@
       .planner-mobile-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:none}
       .planner-mobile-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;padding:.16rem .4rem;border:0;font:700 .6rem/1 var(--heading);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--f2);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
       .planner-mobile-tabs button[aria-selected="true"]{color:var(--bg-void);background:var(--solar-amber);animation:none}
-      .wizard-prompt{margin-bottom:0}
-      .wizard-prompt-surface{flex-direction:column;align-items:stretch;padding:6px 10px;gap:5px}
+      .wizard-prompt{--cut:8px;padding:4px;margin-bottom:2px}
+      .wizard-prompt .chalk-tray{display:none}
+      .wizard-prompt-surface{flex-direction:column;align-items:stretch;padding:6px 9px;gap:6px}
       .wizard-prompt-copy .chalk-text{font-size:.74rem;line-height:1.25}
       .wizard-prompt-actions{justify-content:flex-end}
-      .wizard-dock{grid-template-columns:1fr;gap:6px;max-height:36dvh;overflow-y:auto;margin-bottom:0}
-      .wizard-nancy-stage{min-height:80px;height:80px}
-      .wizard-nancy-fallback svg{max-height:62px}
-      .chalkboard-surface{padding:6px 9px}
-      .chalkboard-head{flex-wrap:wrap;gap:6px}
-      .chalk-steps{order:3;width:100%;margin-left:0}
-      .chalk-foot-left,.chalk-foot-right{width:100%;justify-content:space-between}
-      .chalk-btn{flex:1;text-align:center}
+      .wizard-dock{grid-template-columns:72px minmax(0,1fr);gap:6px;max-height:none;overflow:visible;margin-bottom:4px;align-items:stretch}
+      .wizard-nancy-stage{min-height:92px;height:auto;--cut:8px}
+      .wizard-nancy-plate{padding:3px 4px}
+      .wizard-nancy-plate strong{font-size:.5rem;letter-spacing:.04em}
+      .wizard-nancy-fallback{inset:4px 6px 20px}
+      .wizard-nancy-fallback svg{max-height:64px}
+      .chalkboard{--cut:8px;padding:4px}
+      .chalk-tray{display:none}
+      .chalkboard-surface{padding:7px 9px;gap:5px}
+      .chalkboard-head{flex-wrap:wrap;gap:4px 6px;padding-bottom:4px}
+      .chalkboard-title-wrap h3{font-size:.78rem}
+      .chalk-steps{order:3;width:100%;margin-left:0;gap:3px}
+      .chalk-step-pip{width:18px;height:15px;font-size:.52rem}
+      .chalkboard-body{max-height:16dvh;overflow-y:auto;gap:4px}
+      .chalk-text{font-size:.76rem;line-height:1.3}
+      .chalk-check{font-size:.64rem;padding:2px 6px}
+      .chalkboard-foot{padding-top:5px;gap:5px}
+      .chalk-foot-left:empty{display:none}
+      .chalk-foot-right{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+      .chalk-btn{min-height:34px;padding:.34rem .5rem;font-size:.64rem;text-align:center}
       .assembly-grid,#planner.has-wizard .assembly-grid{flex:1;min-height:0;height:auto;display:flex;flex-direction:column}
       #planner[data-mobile-tab="blueprint"] .telemetry,#planner[data-mobile-tab="blueprint"] .catalog,
       #planner[data-mobile-tab="catalog"] .blueprint,#planner[data-mobile-tab="catalog"] .telemetry,
@@ -1735,11 +1748,32 @@
       #budget-readout strong{margin-top:0;font-size:.78rem;line-height:1;white-space:nowrap}
       #planner .app-foot{min-height:32px;padding:2px max(10px,env(safe-area-inset-right,0px)) calc(2px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
       #planner .app-foot .button{min-height:32px;padding:.24rem .75rem;font-size:.64rem}
-      .wizard-prompt{margin-bottom:2px}
-      .wizard-prompt-surface{padding:4px 10px;gap:8px}
-      .wizard-prompt-copy .chalk-text{font-size:.74rem}
-      .wizard-dock{grid-template-columns:1fr;max-height:104px;overflow-y:auto;margin-bottom:2px}
-      .wizard-nancy-stage{display:none}
+      .wizard-prompt{--cut:8px;padding:3px;margin-bottom:2px}
+      .wizard-prompt .chalk-tray{display:none}
+      .wizard-prompt-surface{flex-direction:row;align-items:center;justify-content:space-between;padding:4px 10px;gap:8px}
+      .wizard-prompt-copy .chalk-text{font-size:.72rem;line-height:1.2}
+      .wizard-dock{grid-template-columns:62px minmax(0,1fr);gap:6px;max-height:none;overflow:visible;margin-bottom:2px;align-items:stretch}
+      .wizard-nancy-stage{display:flex;min-height:0;height:auto;--cut:8px}
+      .wizard-nancy-plate{display:none}
+      .wizard-nancy-fallback{inset:2px 4px}
+      .wizard-nancy-fallback svg{max-height:60px}
+      .chalkboard{--cut:8px;padding:3px}
+      .chalk-tray{display:none}
+      .chalkboard-surface{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:10px;row-gap:4px;align-items:center;padding:5px 9px}
+      .chalkboard-head{grid-column:1 / -1;grid-row:1;flex-wrap:nowrap;gap:6px;padding-bottom:3px}
+      .chalkboard-title-wrap{flex-wrap:nowrap;gap:6px}
+      .chalkboard-title-wrap h3{font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .chalk-steps{order:0;width:auto;flex-wrap:nowrap;gap:3px}
+      .chalk-step-pip{width:17px;height:15px;font-size:.5rem}
+      .chalk-close{width:22px;height:20px;font-size:.8rem}
+      .chalkboard-body{grid-column:1;grid-row:2;max-height:none;overflow:visible;gap:2px;min-width:0}
+      .chalk-text{font-size:.72rem;line-height:1.24}
+      .chalk-check{font-size:.6rem;padding:1px 6px}
+      .chalkboard-foot{grid-column:2;grid-row:2;margin-top:0;padding-top:0;border-top:0;flex-wrap:nowrap}
+      .chalk-foot-left:empty{display:none}
+      .chalk-foot-right{width:auto;display:flex;flex-wrap:nowrap;gap:5px}
+      .chalk-btn{min-height:30px;padding:.26rem .65rem;font-size:.6rem;white-space:nowrap;flex:none}
+      @media (max-width:740px){.wizard-dock{grid-template-columns:1fr}.wizard-nancy-stage{display:none}}
       .assembly-grid,#planner.has-wizard .assembly-grid{flex:1;min-height:0;height:auto;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-rows:auto minmax(0,1fr);gap:4px 8px}
       .blueprint.slab{grid-column:1;grid-row:1 / 3;min-height:0;height:100%}
       .viewport-label{top:6px;left:8px;right:84px}
