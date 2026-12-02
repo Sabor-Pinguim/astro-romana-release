@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.3] - 2026-12-02
+
+### Security
+- **Room server (`multiplayer/package.json`, `multiplayer/package-lock.json` — room server `1.1.1`):** Updated `ws` (`8.22.1` → `8.23.1`) to fix high-severity DoS advisory `GHSA-37g9-w4hg-h9qr` (`npm run test:security` now passes with 0 vulnerabilities).
+
 ## [1.15.2] - 2026-12-02
 
 ### Security
