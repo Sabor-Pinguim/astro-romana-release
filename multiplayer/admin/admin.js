@@ -20,6 +20,47 @@
   let activeTab = 'overview';
   let selectedId = null;
   const healthCache = new Map();
+  let prefillBan = null;
+  let inspectedChatRoom = null;
+  let gmDisplayName = 'GM';
+
+  const ANTICHEAT_TYPES = new Set(['pose-anomaly', 'exp-anomaly']);
+  const MODERATION_TYPES = new Set(['name-blocked', 'room-name-blocked', 'chat-censored']);
+  const eventsState = {
+    category: 'all', // 'all' | 'anticheat' | 'moderation' | 'other'
+    type: 'all',
+    room: 'all',
+    query: '',
+    groupBy: 'room', // 'room' | 'type' | 'flat'
+    auditQuery: '',
+    flatLimit: 50,
+  };
+  let lastEventsData = { security: [], audit: [] };
+
+  function eventCategory(type) {
+    if (ANTICHEAT_TYPES.has(type)) return 'anticheat';
+    if (MODERATION_TYPES.has(type)) return 'moderation';
+    return 'other';
+  }
+  function eventBadge(type, count = null) {
+    const cat = eventCategory(type);
+    const cls = cat === 'anticheat' ? 'badge-err' : cat === 'moderation' ? 'badge-warn' : 'badge-muted';
+    return `<span class="badge ${cls}">${esc(type)}${count != null ? ` ×${count}` : ''}</span>`;
+  }
+  function fmtTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return sameDay ? d.toLocaleTimeString() : `${d.toLocaleDateString()} ${d.toLocaleTimeString()}`;
+  }
+  function switchTab(tab) {
+    document.querySelectorAll('.tab, .tab-pane').forEach(el => el.classList.remove('is-active'));
+    const btn = document.querySelector(`.tab[data-tab="${tab}"]`);
+    if (btn) btn.classList.add('is-active');
+    activeTab = tab;
+    $(`#tab-${activeTab}`)?.classList.add('is-active');
+    renderTab();
+  }
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -199,6 +240,9 @@
         };
       } else if (activeTab === 'rooms') {
         const d = await api(srv, '/api/admin/rooms');
+        if (inspectedChatRoom && !d.rooms.some(r => r.code === inspectedChatRoom)) {
+          inspectedChatRoom = null;
+        }
         $('#tab-rooms').innerHTML = `<div class="card"><h2>Active Rooms (${d.rooms.length})</h2>
           ${d.rooms.length ? `<table><thead><tr><th>Code</th><th>Name</th><th>Phase</th><th>Site / Diff</th><th>Players</th><th>Actions</th></tr></thead><tbody>
           ${d.rooms.map(r => `<tr>
@@ -207,10 +251,91 @@
             <td>${esc(r.phase)}</td>
             <td>${esc(r.site || '—')} / ${esc(r.difficulty || '—')}</td>
             <td>${r.peers.map(p => `<div>${esc(p.name || p.seat)} (<code>${esc(p.seat)}</code> · ${esc(p.ip || '?')}) <button class="btn btn-sm" data-kick="${esc(r.code)}:${esc(p.id)}">Kick</button></div>`).join('')}</td>
-            <td><button class="btn btn-danger btn-sm" data-close-room="${esc(r.code)}">Close Room</button></td>
-          </tr>`).join('')}</tbody></table>` : '<p class="muted">No active rooms.</p>'}</div>`;
+            <td><div class="row-actions">
+              <button class="btn btn-sm" data-view-chat="${esc(r.code)}">Chat (${r.chatCount ?? 0})</button>
+              <button class="btn btn-danger btn-sm" data-close-room="${esc(r.code)}">Close Room</button>
+            </div></td>
+          </tr>`).join('')}</tbody></table>` : '<p class="muted">No active rooms.</p>'}</div>
+          <div id="room-chat-host"></div>`;
+
+        const loadRoomChat = async code => {
+          const host = $('#room-chat-host');
+          if (!host) return;
+          if (!code) { host.innerHTML = ''; return; }
+          try {
+            const chatData = await api(srv, `/api/admin/rooms/${encodeURIComponent(code)}/chat`);
+            const msgs = chatData.messages || [];
+            host.innerHTML = `
+              <div class="card">
+                <div class="ev-head">
+                  <h2>Room Chat · <code>${esc(chatData.code)}</code> (${esc(chatData.name)})</h2>
+                  <div class="row-actions">
+                    <button type="button" id="btn-chat-refresh" class="btn btn-sm">Refresh ↻</button>
+                    <button type="button" id="btn-chat-close" class="btn btn-sm">Close</button>
+                  </div>
+                </div>
+                <div id="adm-chat-list" class="adm-chat-list">
+                  ${msgs.length ? msgs.map(m => `
+                    <div class="adm-chat-msg${m.gm ? ' is-gm' : ''}">
+                      <div class="adm-chat-head">
+                        <span class="muted nowrap">${esc(fmtTime(m.ts))}</span>
+                        ${m.gm ? '<span class="badge badge-warn">GM</span>' : `<code>${esc(m.seat || '—')}</code>`}
+                        <strong>${esc(m.name || m.seat || 'Player')}</strong>
+                        ${m.censored ? '<span class="badge badge-err">Censored</span>' : ''}
+                      </div>
+                      <div class="adm-chat-text">${esc(m.text)}</div>
+                    </div>`).join('') : '<p class="muted">No messages in this room yet.</p>'}
+                </div>
+                <form id="gm-chat-form" class="inline-form" style="margin:12px 0 0">
+                  <input id="gm-chat-name" value="${esc(gmDisplayName)}" placeholder="GM" maxlength="20" style="width:140px" aria-label="GM display name">
+                  <input id="gm-chat-text" placeholder="Send a message to room ${esc(chatData.code)} as GM…" maxlength="200" required style="flex:1;min-width:220px">
+                  <button type="submit" class="btn btn-primary">Send as GM</button>
+                </form>
+              </div>`;
+            const listEl = $('#adm-chat-list');
+            if (listEl) listEl.scrollTop = listEl.scrollHeight;
+            $('#btn-chat-refresh').onclick = () => loadRoomChat(code);
+            $('#btn-chat-close').onclick = () => { inspectedChatRoom = null; host.innerHTML = ''; };
+            $('#gm-chat-name').oninput = e => { gmDisplayName = e.target.value; };
+            $('#gm-chat-form').onsubmit = async e => {
+              e.preventDefault();
+              const text = $('#gm-chat-text').value.trim();
+              const name = $('#gm-chat-name').value.trim() || 'GM';
+              if (!text) return;
+              gmDisplayName = name;
+              await api(srv, `/api/admin/rooms/${encodeURIComponent(code)}/chat`, {
+                method: 'POST',
+                body: JSON.stringify({ text, name }),
+              });
+              showToast(`GM message sent to ${code}`);
+              await loadRoomChat(code);
+              const badgeBtn = $('#tab-rooms')?.querySelector(`[data-view-chat="${CSS.escape(code)}"]`);
+              if (badgeBtn) {
+                const count = $('#adm-chat-list')?.querySelectorAll('.adm-chat-msg').length ?? 0;
+                badgeBtn.textContent = `Chat (${count})`;
+              }
+              $('#gm-chat-text')?.focus();
+            };
+          } catch (err) {
+            showToast(`Chat error: ${err.message}`);
+            inspectedChatRoom = null;
+            host.innerHTML = '';
+          }
+        };
+
+        $('#tab-rooms').querySelectorAll('[data-view-chat]').forEach(b => {
+          b.onclick = () => {
+            inspectedChatRoom = b.dataset.viewChat;
+            loadRoomChat(inspectedChatRoom);
+          };
+        });
         $('#tab-rooms').querySelectorAll('[data-close-room]').forEach(b => {
-          b.onclick = async () => { await api(srv, `/api/admin/rooms/${encodeURIComponent(b.dataset.closeRoom)}`, { method: 'DELETE' }); showToast('Room closed'); renderTab(); };
+          b.onclick = async () => {
+            if (inspectedChatRoom === b.dataset.closeRoom) inspectedChatRoom = null;
+            await api(srv, `/api/admin/rooms/${encodeURIComponent(b.dataset.closeRoom)}`, { method: 'DELETE' });
+            showToast('Room closed');
+            renderTab();
+          };
         });
         $('#tab-rooms').querySelectorAll('[data-kick]').forEach(b => {
           b.onclick = async () => {
@@ -220,6 +345,7 @@
             renderTab();
           };
         });
+        if (inspectedChatRoom) await loadRoomChat(inspectedChatRoom);
       } else if (activeTab === 'moderation') {
         const [bansData, filtersData] = await Promise.all([api(srv, '/api/admin/bans'), api(srv, '/api/admin/filters')]);
         $('#tab-moderation').innerHTML = `
@@ -251,6 +377,12 @@
           await api(srv, '/api/admin/bans', { method: 'POST', body: JSON.stringify({ ip: $('#ban-ip').value, reason: $('#ban-reason').value, minutes: Number($('#ban-mins').value) || null }) });
           showToast('IP banned'); renderTab();
         };
+        if (prefillBan) {
+          $('#ban-ip').value = prefillBan.ip || '';
+          $('#ban-reason').value = prefillBan.reason || '';
+          prefillBan = null;
+          $('#ban-mins').focus();
+        }
         $('#tab-moderation').querySelectorAll('[data-unban]').forEach(b => {
           b.onclick = async () => { await api(srv, `/api/admin/bans/${encodeURIComponent(b.dataset.unban)}`, { method: 'DELETE' }); showToast('Unbanned'); renderTab(); };
         });
@@ -263,18 +395,8 @@
           b.onclick = async () => { await api(srv, `/api/admin/filters/${encodeURIComponent(b.dataset.delWord)}`, { method: 'DELETE' }); showToast('Word removed'); renderTab(); };
         });
       } else if (activeTab === 'events') {
-        const d = await api(srv, '/api/admin/events?limit=80');
-        $('#tab-events').innerHTML = `
-          <div class="card"><h2>Security &amp; Moderation Events (${d.security.length})</h2>
-            <table><thead><tr><th>Time</th><th>Type</th><th>Room / Peer</th><th>IP</th><th>Detail</th></tr></thead><tbody>
-            ${d.security.map(ev => `<tr><td>${new Date(ev.createdAt).toLocaleTimeString()}</td><td><code>${esc(ev.type)}</code></td><td>${esc(ev.roomCode || '—')} / ${esc(ev.peerId || '—')}</td><td>${esc(ev.ip || '—')}</td><td>${esc(ev.detail || '')}</td></tr>`).join('')}
-            </tbody></table>
-          </div>
-          <div class="card"><h2>Admin Audit Log (${d.audit.length})</h2>
-            <table><thead><tr><th>Time</th><th>Action</th><th>Target</th><th>IP</th><th>Detail</th></tr></thead><tbody>
-            ${d.audit.map(ev => `<tr><td>${new Date(ev.createdAt).toLocaleTimeString()}</td><td><code>${esc(ev.action)}</code></td><td>${esc(ev.target || '—')}</td><td>${esc(ev.ip || '—')}</td><td>${esc(ev.detail || '')}</td></tr>`).join('')}
-            </tbody></table>
-          </div>`;
+        lastEventsData = await api(srv, '/api/admin/events?limit=200');
+        renderEventsPane();
       } else if (activeTab === 'leaderboard') {
         const d = await api(srv, '/api/admin/leaderboard?limit=50');
         $('#tab-leaderboard').innerHTML = `<div class="card"><h2>Recorded Missions (${d.entries.length})</h2>
@@ -303,19 +425,292 @@
     }
   }
 
+  function renderEventsPane() {
+    const pane = $('#tab-events');
+    if (!pane) return;
+    const all = Array.isArray(lastEventsData.security) ? lastEventsData.security : [];
+    const auditAll = Array.isArray(lastEventsData.audit) ? lastEventsData.audit : [];
+
+    let acCount = 0, modCount = 0, otherCount = 0;
+    const typeCounts = new Map();
+    const roomCounts = new Map();
+    const uniqueIps = new Set();
+    for (const ev of all) {
+      const cat = eventCategory(ev.type);
+      if (cat === 'anticheat') acCount++;
+      else if (cat === 'moderation') modCount++;
+      else otherCount++;
+      typeCounts.set(ev.type, (typeCounts.get(ev.type) || 0) + 1);
+      const rk = ev.roomCode || '__none__';
+      roomCounts.set(rk, (roomCounts.get(rk) || 0) + 1);
+      if (ev.ip) uniqueIps.add(ev.ip);
+    }
+
+    const realRoomCount = [...roomCounts.keys()].filter(k => k !== '__none__').length;
+    if (eventsState.type !== 'all' && !typeCounts.has(eventsState.type)) eventsState.type = 'all';
+    if (eventsState.room !== 'all' && !roomCounts.has(eventsState.room)) eventsState.room = 'all';
+
+    const typeOptions = [...typeCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tp, n]) => `<option value="${esc(tp)}"${eventsState.type === tp ? ' selected' : ''}>${esc(tp)} (${n})</option>`)
+      .join('');
+    const roomOptions = [...roomCounts.entries()]
+      .sort((a, b) => (a[0] === '__none__' ? 1 : b[0] === '__none__' ? -1 : b[1] - a[1] || a[0].localeCompare(b[0])))
+      .map(([rk, n]) => {
+        const label = rk === '__none__' ? `No room · Lobby (${n})` : `Room ${rk} (${n})`;
+        return `<option value="${esc(rk)}"${eventsState.room === rk ? ' selected' : ''}>${esc(label)}</option>`;
+      }).join('');
+
+    pane.innerHTML = `
+      <div class="grid">
+        <div class="stat"><div class="stat-label">Total Events (last 200)</div><div class="stat-val">${all.length}</div></div>
+        <div class="stat stat-err"><div class="stat-label">Anti-Cheat</div><div class="stat-val">${acCount}</div></div>
+        <div class="stat stat-warn"><div class="stat-label">Moderation</div><div class="stat-val">${modCount}</div></div>
+        <div class="stat"><div class="stat-label">Affected Rooms</div><div class="stat-val">${realRoomCount}</div></div>
+        <div class="stat"><div class="stat-label">Unique IPs</div><div class="stat-val">${uniqueIps.size}</div></div>
+      </div>
+
+      <div class="card">
+        <div class="ev-head">
+          <h2>Security &amp; Moderation Events</h2>
+          <div class="ev-view-switch" role="group" aria-label="Group events by">
+            <button type="button" class="pill${eventsState.groupBy === 'room' ? ' is-active' : ''}" data-ev-group="room">By Room</button>
+            <button type="button" class="pill${eventsState.groupBy === 'type' ? ' is-active' : ''}" data-ev-group="type">By Type</button>
+            <button type="button" class="pill${eventsState.groupBy === 'flat' ? ' is-active' : ''}" data-ev-group="flat">Timeline</button>
+          </div>
+        </div>
+
+        <div class="ev-toolbar">
+          <div class="ev-pills" role="group" aria-label="Filter by category">
+            <button type="button" class="pill${eventsState.category === 'all' ? ' is-active' : ''}" data-ev-cat="all">All (${all.length})</button>
+            <button type="button" class="pill pill-err${eventsState.category === 'anticheat' ? ' is-active' : ''}" data-ev-cat="anticheat">Anti-Cheat (${acCount})</button>
+            <button type="button" class="pill pill-warn${eventsState.category === 'moderation' ? ' is-active' : ''}" data-ev-cat="moderation">Moderation (${modCount})</button>
+            ${otherCount ? `<button type="button" class="pill${eventsState.category === 'other' ? ' is-active' : ''}" data-ev-cat="other">Other (${otherCount})</button>` : ''}
+          </div>
+          <div class="ev-filters">
+            <select id="ev-type-filter" aria-label="Filter by type">
+              <option value="all">All types</option>
+              ${typeOptions}
+            </select>
+            <select id="ev-room-filter" aria-label="Filter by room">
+              <option value="all">All rooms</option>
+              ${roomOptions}
+            </select>
+            <input id="ev-search" type="search" placeholder="Search IP, peer, room, detail…" value="${esc(eventsState.query)}">
+            <button type="button" id="ev-clear-filters" class="btn btn-sm">Reset</button>
+          </div>
+        </div>
+
+        <div id="ev-results"></div>
+      </div>
+
+      <details class="card ev-audit-card"${auditAll.length && auditAll.length <= 20 ? ' open' : ''}>
+        <summary class="ev-audit-summary">
+          <h2>Admin Audit Log (${auditAll.length})</h2>
+          <span class="muted">Click to expand / collapse</span>
+        </summary>
+        <div class="ev-audit-body">
+          <div class="inline-form" style="margin-top:12px">
+            <input id="ev-audit-search" type="search" placeholder="Filter by action, target, IP, detail…" value="${esc(eventsState.auditQuery)}" style="flex:1;min-width:220px">
+          </div>
+          <div id="ev-audit-results"></div>
+        </div>
+      </details>`;
+
+    const bindRowActions = root => {
+      root.querySelectorAll('[data-filter-room]').forEach(el => {
+        el.onclick = () => {
+          eventsState.room = el.dataset.filterRoom;
+          const sel = $('#ev-room-filter');
+          if (sel) sel.value = eventsState.room;
+          paintEventsResults();
+        };
+      });
+      root.querySelectorAll('[data-filter-ip]').forEach(el => {
+        el.onclick = () => {
+          eventsState.query = el.dataset.filterIp;
+          const inp = $('#ev-search');
+          if (inp) inp.value = eventsState.query;
+          paintEventsResults();
+        };
+      });
+      root.querySelectorAll('[data-quick-ban]').forEach(el => {
+        el.onclick = () => {
+          prefillBan = { ip: el.dataset.quickBan, reason: el.dataset.banReason || '' };
+          switchTab('moderation');
+          showToast(`Prepared ban for ${prefillBan.ip}`);
+        };
+      });
+    };
+
+    const renderEventRows = (list, { hideRoom = false, hideType = false } = {}) => `
+      <table><thead><tr>
+        <th>Time</th>
+        ${hideType ? '' : '<th>Type</th>'}
+        ${hideRoom ? '<th>Peer</th>' : '<th>Room / Peer</th>'}
+        <th>IP</th>
+        <th>Detail</th>
+        <th>Action</th>
+      </tr></thead><tbody>
+      ${list.map(ev => `<tr>
+        <td class="nowrap">${esc(fmtTime(ev.createdAt))}</td>
+        ${hideType ? '' : `<td>${eventBadge(ev.type)}</td>`}
+        <td>${hideRoom
+          ? `<code>${esc(ev.peerId || '—')}</code>`
+          : `${ev.roomCode ? `<button type="button" class="link-code" data-filter-room="${esc(ev.roomCode)}" title="Filter by room">${esc(ev.roomCode)}</button>` : '<span class="muted">Lobby</span>'} <span class="muted">/</span> <code>${esc(ev.peerId || '—')}</code>`
+        }</td>
+        <td>${ev.ip ? `<button type="button" class="link-code" data-filter-ip="${esc(ev.ip)}" title="Filter by IP">${esc(ev.ip)}</button>` : '<span class="muted">—</span>'}</td>
+        <td class="ev-detail">${esc(ev.detail || '—')}</td>
+        <td>${ev.ip ? `<button type="button" class="btn btn-danger btn-sm" data-quick-ban="${esc(ev.ip)}" data-ban-reason="${esc(`${ev.type}${ev.detail ? `: ${ev.detail}` : ''}`)}">Ban IP</button>` : ''}</td>
+      </tr>`).join('')}
+      </tbody></table>`;
+
+    const paintEventsResults = () => {
+      const box = $('#ev-results');
+      if (!box) return;
+      const q = eventsState.query.trim().toLowerCase();
+      const filtered = all.filter(ev => {
+        if (eventsState.category !== 'all' && eventCategory(ev.type) !== eventsState.category) return false;
+        if (eventsState.type !== 'all' && ev.type !== eventsState.type) return false;
+        const rk = ev.roomCode || '__none__';
+        if (eventsState.room !== 'all' && rk !== eventsState.room) return false;
+        if (q) {
+          const hay = `${ev.type || ''} ${ev.roomCode || ''} ${ev.peerId || ''} ${ev.ip || ''} ${ev.detail || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const resetBtn = $('#ev-clear-filters');
+      const hasFilters = eventsState.category !== 'all' || eventsState.type !== 'all' || eventsState.room !== 'all' || Boolean(q);
+      if (resetBtn) resetBtn.disabled = !hasFilters;
+
+      if (!filtered.length) {
+        box.innerHTML = `<p class="muted" style="padding:14px 0">${all.length ? 'No events match the current filters.' : 'No security or moderation events recorded.'}</p>`;
+        return;
+      }
+
+      const metaBar = `<div class="ev-meta-bar"><span class="muted">Showing <strong>${filtered.length}</strong> of ${all.length} event(s)</span></div>`;
+
+      if (eventsState.groupBy === 'room') {
+        const groups = new Map();
+        for (const ev of filtered) {
+          const key = ev.roomCode || '__none__';
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(ev);
+        }
+        const sorted = [...groups.entries()].sort((a, b) => (b[1][0]?.createdAt || 0) - (a[1][0]?.createdAt || 0));
+        box.innerHTML = metaBar + `<div class="ev-groups">${sorted.map(([key, list], idx) => {
+          const byType = new Map();
+          const ips = new Set();
+          for (const ev of list) {
+            byType.set(ev.type, (byType.get(ev.type) || 0) + 1);
+            if (ev.ip) ips.add(ev.ip);
+          }
+          const badges = [...byType.entries()].sort((a, b) => b[1] - a[1]).map(([tp, n]) => eventBadge(tp, n)).join(' ');
+          const title = key === '__none__' ? 'No Room · Lobby / Pre-Join' : `Room <code>${esc(key)}</code>`;
+          return `<details class="ev-group"${idx < 3 ? ' open' : ''}>
+            <summary class="ev-group-summary">
+              <div class="ev-group-left">
+                <strong class="ev-group-title">${title}</strong>
+                <span class="ev-group-count">${list.length} event${list.length === 1 ? '' : 's'} · ${ips.size} IP${ips.size === 1 ? '' : 's'}</span>
+              </div>
+              <div class="ev-group-badges">${badges}</div>
+              <span class="muted nowrap">Last: ${esc(fmtTime(list[0]?.createdAt))}</span>
+            </summary>
+            <div class="ev-group-body">${renderEventRows(list, { hideRoom: true })}</div>
+          </details>`;
+        }).join('')}</div>`;
+      } else if (eventsState.groupBy === 'type') {
+        const groups = new Map();
+        for (const ev of filtered) {
+          if (!groups.has(ev.type)) groups.set(ev.type, []);
+          groups.get(ev.type).push(ev);
+        }
+        const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || (b[1][0]?.createdAt || 0) - (a[1][0]?.createdAt || 0));
+        box.innerHTML = metaBar + `<div class="ev-groups">${sorted.map(([tp, list], idx) => {
+          const rooms = new Set(list.map(e => e.roomCode).filter(Boolean));
+          const ips = new Set(list.map(e => e.ip).filter(Boolean));
+          return `<details class="ev-group"${idx < 3 ? ' open' : ''}>
+            <summary class="ev-group-summary">
+              <div class="ev-group-left">
+                ${eventBadge(tp, list.length)}
+                <span class="ev-group-count">${rooms.size} room${rooms.size === 1 ? '' : 's'} · ${ips.size} IP${ips.size === 1 ? '' : 's'}</span>
+              </div>
+              <span class="muted nowrap">Last: ${esc(fmtTime(list[0]?.createdAt))}</span>
+            </summary>
+            <div class="ev-group-body">${renderEventRows(list, { hideType: true })}</div>
+          </details>`;
+        }).join('')}</div>`;
+      } else {
+        const slice = filtered.slice(0, eventsState.flatLimit);
+        const remaining = filtered.length - slice.length;
+        box.innerHTML = metaBar
+          + renderEventRows(slice)
+          + (remaining > 0 ? `<div class="ev-more"><button type="button" id="ev-show-more" class="btn btn-sm">Show ${Math.min(50, remaining)} more (${remaining} remaining)</button></div>` : '');
+        const moreBtn = $('#ev-show-more');
+        if (moreBtn) moreBtn.onclick = () => { eventsState.flatLimit += 50; paintEventsResults(); };
+      }
+
+      bindRowActions(box);
+    };
+
+    const paintAuditResults = () => {
+      const box = $('#ev-audit-results');
+      if (!box) return;
+      const q = eventsState.auditQuery.trim().toLowerCase();
+      const filtered = q
+        ? auditAll.filter(ev => `${ev.action || ''} ${ev.target || ''} ${ev.ip || ''} ${ev.detail || ''}`.toLowerCase().includes(q))
+        : auditAll;
+      if (!filtered.length) {
+        box.innerHTML = `<p class="muted" style="padding:10px 0">${auditAll.length ? 'No audit entries match your search.' : 'No admin actions logged yet.'}</p>`;
+        return;
+      }
+      box.innerHTML = `<table><thead><tr><th>Time</th><th>Action</th><th>Target</th><th>IP</th><th>Detail</th></tr></thead><tbody>
+        ${filtered.map(ev => `<tr><td class="nowrap">${esc(fmtTime(ev.createdAt))}</td><td><code>${esc(ev.action)}</code></td><td>${esc(ev.target || '—')}</td><td>${esc(ev.ip || '—')}</td><td class="ev-detail">${esc(ev.detail || '—')}</td></tr>`).join('')}
+      </tbody></table>`;
+    };
+
+    pane.querySelectorAll('[data-ev-cat]').forEach(btn => {
+      btn.onclick = () => {
+        eventsState.category = btn.dataset.evCat;
+        eventsState.flatLimit = 50;
+        pane.querySelectorAll('[data-ev-cat]').forEach(b => b.classList.toggle('is-active', b === btn));
+        paintEventsResults();
+      };
+    });
+    pane.querySelectorAll('[data-ev-group]').forEach(btn => {
+      btn.onclick = () => {
+        eventsState.groupBy = btn.dataset.evGroup;
+        eventsState.flatLimit = 50;
+        pane.querySelectorAll('[data-ev-group]').forEach(b => b.classList.toggle('is-active', b === btn));
+        paintEventsResults();
+      };
+    });
+    $('#ev-type-filter').onchange = e => { eventsState.type = e.target.value; eventsState.flatLimit = 50; paintEventsResults(); };
+    $('#ev-room-filter').onchange = e => { eventsState.room = e.target.value; eventsState.flatLimit = 50; paintEventsResults(); };
+    $('#ev-search').oninput = e => { eventsState.query = e.target.value; eventsState.flatLimit = 50; paintEventsResults(); };
+    $('#ev-clear-filters').onclick = () => {
+      eventsState.category = 'all';
+      eventsState.type = 'all';
+      eventsState.room = 'all';
+      eventsState.query = '';
+      eventsState.flatLimit = 50;
+      renderEventsPane();
+    };
+    $('#ev-audit-search').oninput = e => { eventsState.auditQuery = e.target.value; paintAuditResults(); };
+
+    paintEventsResults();
+    paintAuditResults();
+  }
+
   async function refreshAll() {
     await refreshStrip();
     await renderTab();
   }
 
   document.querySelectorAll('.tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab, .tab-pane').forEach(el => el.classList.remove('is-active'));
-      btn.classList.add('is-active');
-      activeTab = btn.dataset.tab;
-      $(`#tab-${activeTab}`).classList.add('is-active');
-      renderTab();
-    });
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
   $('#btn-add-server').onclick = () => dialogEl.showModal();

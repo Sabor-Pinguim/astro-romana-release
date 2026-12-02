@@ -341,6 +341,28 @@
   const PENCIL_ICON = '<svg class="pencil-icon" viewBox="0 0 16 16" aria-hidden="true"><polygon points="11.5,1.5 14.5,4.5 5.5,13.5 2,14 2.5,10.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter"/><line x1="9.5" y1="3.5" x2="12.5" y2="6.5" stroke="currentColor" stroke-width="1.5"/></svg>';
   const browserState = { status: 'idle', rooms: [], fetchedAt: 0 };
   let draftRoomName = '', draftRoomPassword = '', draftRoomPrivate = false, draftJoinCode = '', draftPlayerName = '';
+  const EYE_OPEN_ICON = '<svg class="mp-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 7 6h10l5 6-5 6H7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/><polygon points="12,9 15,12 12,15 9,12" fill="currentColor"/></svg>';
+  const EYE_CLOSED_ICON = '<svg class="mp-eye-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 7 6h10l5 6-5 6H7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/><path d="M4 4 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>';
+  function syncPasswordToggle(input, btn) {
+    if (!input || !btn) return;
+    const shown = input.type === 'text';
+    const label = t(shown ? 'lobby.roomBrowser.hidePassword' : 'lobby.roomBrowser.showPassword');
+    btn.setAttribute('aria-pressed', String(shown));
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = shown ? EYE_CLOSED_ICON : EYE_OPEN_ICON;
+  }
+  function bindPasswordToggle(input, btn) {
+    if (!input || !btn) return;
+    syncPasswordToggle(input, btn);
+    if (btn.dataset.pwBound) return;
+    btn.dataset.pwBound = '1';
+    btn.addEventListener('click', () => {
+      input.type = input.type === 'password' ? 'text' : 'password';
+      syncPasswordToggle(input, btn);
+      input.focus();
+    });
+  }
   let editingPlayerName = false;
   let mpTab = 'browse'; // 'browse' | 'create'
   let mpExpanded = false;
@@ -419,6 +441,8 @@
     if (!dlg || !input || !form) return Promise.resolve(null);
     desc.textContent = t('lobby.roomBrowser.passwordDesc', { code: String(code || '').toUpperCase() });
     input.value = '';
+    input.type = 'password';
+    bindPasswordToggle(input, $('#room-pw-toggle'));
     return new Promise(resolve => {
       let settled = false;
       const done = val => {
@@ -482,6 +506,7 @@
     if (!confirmed) return;
     SIM?.leaveMission?.();
     net.leave();
+    draftRoomPassword = '';
     state.lobbyStep = 'mode';
     forgetRoomLink();
     showScreen('menu');
@@ -665,7 +690,10 @@
               </div>
               <div class="mp-create-panel">
                 <input class="mp-input" id="mp-room-name" maxlength="32" autocomplete="off" value="${esc(draftRoomName)}" aria-label="${esc(t('lobby.roomBrowser.roomNameAria'))}" placeholder="${esc(t('lobby.roomBrowser.roomNamePlaceholder'))}">
-                <input class="mp-input" id="mp-room-password" type="password" maxlength="32" autocomplete="new-password" value="${esc(draftRoomPassword)}" aria-label="${esc(t('lobby.roomBrowser.passwordAria'))}" placeholder="${esc(t('lobby.roomBrowser.passwordPlaceholder'))}">
+                <div class="mp-pass-wrap">
+                  <input class="mp-input" id="mp-room-password" type="password" maxlength="32" autocomplete="new-password" value="${esc(draftRoomPassword)}" aria-label="${esc(t('lobby.roomBrowser.passwordAria'))}" placeholder="${esc(t('lobby.roomBrowser.passwordPlaceholder'))}">
+                  <button class="mp-pass-toggle" id="mp-room-password-toggle" type="button" aria-pressed="false" aria-label="${esc(t('lobby.roomBrowser.showPassword'))}"></button>
+                </div>
                 <label class="mp-check"><input type="checkbox" id="mp-room-private" ${draftRoomPrivate ? 'checked' : ''}><span>${esc(t('lobby.roomBrowser.privateToggle'))}</span></label>
                 <span class="mode-foot-note">${esc(t('lobby.roomBrowser.createHint'))}</span>
                 <button class="button amber" type="button" id="mode-create-btn">${esc(t('lobby.roomBrowser.createBtn'))}</button>
@@ -712,6 +740,7 @@
         $('#mode-room-code').addEventListener('keydown', e => { if(e.key === 'Enter') $('#mode-join-btn').click(); });
         $('#mp-room-name').addEventListener('input', e => { draftRoomName = e.target.value; });
         $('#mp-room-password').addEventListener('input', e => { draftRoomPassword = e.target.value; });
+        bindPasswordToggle($('#mp-room-password'), $('#mp-room-password-toggle'));
         $('#mp-room-private').addEventListener('change', e => { draftRoomPrivate = e.target.checked; });
         $('#mode-create-btn').addEventListener('click', () => {
           if (!ensurePlayerName()) return;
@@ -721,7 +750,7 @@
             name: typedName || (pName ? t('lobby.room.defaultName', { name: pName }) : ''),
             password: $('#mp-room-password').value,
             isPrivate: $('#mp-room-private').checked,
-          }), () => setLobbyStep('difficulty'));
+          }), () => { draftRoomPassword = ''; setLobbyStep('difficulty'); });
         });
       }
       syncMpTab();
@@ -4443,6 +4472,7 @@
   net.on('status',()=>renderRoom());
   net.on('closed',reason=>{
     lastSetup='';
+    draftRoomPassword='';
     // A guest mid-mission has nothing left to draw. One the host removed leaves the mission wherever they are, as
     // if they had left the room: the host's crew and rocket are not theirs to go on with.
     const kicked=reason==='kicked';

@@ -292,6 +292,8 @@
           roomNameAria: 'Room name',
           passwordPlaceholder: 'Password (optional)',
           passwordAria: 'Room password',
+          showPassword: 'Show password',
+          hidePassword: 'Hide password',
           privateToggle: 'Private (code only)',
           createBtn: 'Create room (Host) →',
           playSoloBtn: 'Play Singleplayer →',

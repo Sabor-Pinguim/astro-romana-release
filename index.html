@@ -702,7 +702,10 @@
       <span class="eyebrow" data-i18n="lobby.roomBrowser.passwordEyebrow">Protected room</span>
       <h3 id="room-pw-title" data-i18n="lobby.roomBrowser.passwordTitle">Enter room password</h3>
       <p id="room-pw-desc"></p>
-      <input id="room-pw-input" class="mp-input" type="password" maxlength="32" autocomplete="off" data-i18n-aria="lobby.roomBrowser.passwordAria" data-i18n-placeholder="lobby.roomBrowser.passwordInputPlaceholder" placeholder="Password">
+      <div class="mp-pass-wrap">
+        <input id="room-pw-input" class="mp-input" type="password" maxlength="32" autocomplete="off" data-i18n-aria="lobby.roomBrowser.passwordAria" data-i18n-placeholder="lobby.roomBrowser.passwordInputPlaceholder" placeholder="Password">
+        <button id="room-pw-toggle" class="mp-pass-toggle" type="button" aria-pressed="false" data-i18n-aria="lobby.roomBrowser.showPassword" aria-label="Show password"></button>
+      </div>
       <div class="dialog-actions">
         <button class="button quiet" id="room-pw-cancel" type="button" data-i18n="common.back">Back</button>
         <button class="button primary" id="room-pw-submit" type="submit" data-i18n="lobby.roomBrowser.joinBtn">Join</button>

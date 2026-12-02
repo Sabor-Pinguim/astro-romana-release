@@ -181,6 +181,23 @@ export async function startServer(config = loadConfig(), { log = console.log, on
         if (kicked) db.logAdminAudit({ action: 'kick-peer', target: `${code}:${peerId}`, ip: adminIp, detail: body?.reason || null });
         return json(req, res, kicked ? 200 : 404, kicked ? { ok: true } : { error: 'peer-not-found' });
       }
+      const adminChat = /^\/api\/admin\/rooms\/([^/]+)\/chat$/.exec(path);
+      if (adminChat) {
+        const code = decodeURIComponent(adminChat[1]).toUpperCase();
+        if (get) {
+          const data = hub.adminGetRoomChat(code);
+          if (!data) return json(req, res, 404, { error: 'room-not-found' });
+          db.logAdminAudit({ action: 'view-room-chat', target: code, ip: adminIp });
+          return json(req, res, 200, { ok: true, ...data });
+        }
+        if (req.method === 'POST') {
+          const body = await readBody(req).catch(() => ({}));
+          const sent = hub.adminSendChat(code, body?.text, body?.name);
+          if (!sent.ok) return json(req, res, sent.error === 'room-not-found' ? 404 : 400, { error: sent.error });
+          db.logAdminAudit({ action: 'gm-chat', target: code, ip: adminIp, detail: `${sent.message.name}: ${sent.message.text}` });
+          return json(req, res, 201, { ok: true, message: sent.message });
+        }
+      }
       if (path === '/api/admin/bans') {
         if (get) return json(req, res, 200, { bans: db.listBans() });
         if (req.method === 'POST') {

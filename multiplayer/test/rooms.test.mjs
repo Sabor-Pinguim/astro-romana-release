@@ -329,3 +329,28 @@ test('a per-IP room limit of 0 is off', () => {
   const env = setup({ MAX_ROOMS_PER_IP: 0, ROOM_CREATES_PER_IP_PER_MIN: 0 });
   for (let i = 0; i < 20; i++) { const c = env.conn(); c.ip = '203.0.113.1'; env.hub.handle(c, { v: V, t: 'create' }); assert.ok(c.last('created')); }
 });
+
+test('admin can inspect room chat and send GM messages without system notices', () => {
+  const env = setup();
+  const { c: h, room } = host(env);
+  const g = guest(env, room.code);
+  env.hub.handle(h, { t: 'chat', text: 'hello crew' });
+  const before = env.hub.adminGetRoomChat(room.code);
+  assert.equal(before.messages.length, 1);
+  assert.equal(before.messages[0].text, 'hello crew');
+  // Inspecting chat does not emit anything to players.
+  assert.equal(h.last('chat').message.text, 'hello crew');
+
+  const sent = env.hub.adminSendChat(room.code, 'Welcome to Mars!', 'Mission Control');
+  assert.equal(sent.ok, true);
+  assert.equal(sent.message.gm, true);
+  assert.equal(sent.message.name, 'Mission Control');
+  assert.equal(g.last('chat').message.gm, true);
+  assert.equal(g.last('chat').message.text, 'Welcome to Mars!');
+
+  const after = env.hub.adminGetRoomChat(room.code);
+  assert.equal(after.messages.length, 2);
+  assert.equal(env.hub.listAllRooms()[0].chatCount, 2);
+  assert.equal(env.hub.adminSendChat(room.code, '   ').error, 'empty-message');
+  assert.equal(env.hub.adminGetRoomChat('ZZZZ'), null);
+});

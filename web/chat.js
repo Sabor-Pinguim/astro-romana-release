@@ -83,11 +83,12 @@
     if (peekBtn) peekBtn.hidden = true;
   }
 
-  function showPeek(author, text) {
+  function showPeek(author, text, gm = false) {
     if (!peekBtn || open) return;
     peekBtn.replaceChildren();
     const who = document.createElement('strong');
-    who.textContent = `${author}: `;
+    const prefix = gm ? (String(author || '').toUpperCase() === 'GM' ? '[GM]' : `[GM] ${author}`) : author;
+    who.textContent = `${prefix}: `;
     const body = document.createElement('span');
     body.textContent = text;
     peekBtn.append(who, body);
@@ -132,11 +133,21 @@
         if (m.seat && CREW_COLORS[m.seat]) item.style.setProperty('--crew', CREW_COLORS[m.seat]);
         item.textContent = t(m.sysKey, m.sysVars);
       } else {
-        item.className = `chat-msg${m.mine ? ' is-mine' : ''}`;
-        item.style.setProperty('--crew', CREW_COLORS[m.seat] || 'var(--solar-amber)');
+        item.className = `chat-msg${m.mine ? ' is-mine' : ''}${m.gm ? ' is-gm' : ''}`;
+        item.style.setProperty('--crew', m.gm ? 'var(--solar-amber)' : (CREW_COLORS[m.seat] || 'var(--solar-amber)'));
         const head = document.createElement('span');
         head.className = 'chat-msg-author';
-        head.textContent = m.mine ? `${m.name} (${t('chat.you')})` : m.name;
+        if (m.gm) {
+          const badge = document.createElement('span');
+          badge.className = 'chat-gm-tag';
+          badge.textContent = 'GM';
+          head.append(badge);
+          if (m.name && m.name.toUpperCase() !== 'GM') {
+            head.append(document.createTextNode(` ${m.name}`));
+          }
+        } else {
+          head.textContent = m.mine ? `${m.name} (${t('chat.you')})` : m.name;
+        }
         const body = document.createElement('span');
         body.className = 'chat-msg-text';
         body.textContent = m.text;
@@ -160,7 +171,7 @@
     while (messages.length > MAX_MESSAGES) messages.shift();
     if (announce && !open && !entry.sys) {
       unread += 1;
-      showPeek(entry.name, entry.text);
+      showPeek(entry.name, entry.text, Boolean(entry.gm));
     }
     return true;
   }
@@ -171,7 +182,7 @@
     const payload = messages
       .filter(m => !m.sys)
       .slice(-SYNC_HISTORY)
-      .map(({ id, name, seat, text, ts }) => ({ id, name, seat, text, ts }));
+      .map(({ id, name, seat, text, ts, gm }) => (gm ? { id, name, seat, text, ts, gm: true } : { id, name, seat, text, ts }));
     const sig = JSON.stringify(payload);
     if (sig === lastSyncedSig) return;
     lastSyncedSig = sig;
@@ -188,11 +199,13 @@
       if (!raw || typeof raw.id !== 'string') continue;
       const text = cleanText(raw.text);
       if (!text) continue;
-      const name = cleanText(raw.name || '') || crewName(raw.seat) || t('common.player');
-      const mine = Boolean(raw.seat && mySeat && raw.seat === mySeat && (!myName || name === myName));
+      const gm = Boolean(raw.gm || raw.seat === 'gm');
+      const name = cleanText(raw.name || '') || (gm ? 'GM' : (crewName(raw.seat) || t('common.player')));
+      const mine = !gm && Boolean(raw.seat && mySeat && raw.seat === mySeat && (!myName || name === myName));
       if (pushMessage({
         id: raw.id.slice(0, 64),
         sys: false,
+        gm,
         name,
         seat: typeof raw.seat === 'string' ? raw.seat : '',
         mine,
@@ -400,11 +413,13 @@
       const id = typeof message.id === 'string' && message.id
         ? message.id.slice(0, 64)
         : `msg-${message.from?.id || 'peer'}-${message.ts || Date.now()}-${++seq}`;
-      const mine = Boolean(message.from?.id && n.you?.id && message.from.id === n.you.id);
+      const gm = Boolean(message.gm || message.seat === 'gm');
+      const mine = !gm && Boolean(message.from?.id && n.you?.id && message.from.id === n.you.id);
       const added = pushMessage({
         id,
         sys: false,
-        name: cleanText(message.name || '') || senderName(message.from),
+        gm,
+        name: cleanText(message.name || '') || (gm ? 'GM' : senderName(message.from)),
         seat: typeof message.seat === 'string' ? message.seat : (message.from?.seat || ''),
         mine,
         text,
