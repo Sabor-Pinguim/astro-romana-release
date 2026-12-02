@@ -11,6 +11,16 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.1] - 2026-12-02
+
+### Fixed
+- **Multiplayer sync & authoritative mission (`web/app.js`):** Started `net.startMission(...)` at `startFlight` for normal multiplayer missions, reported AI bot experiment completions (`net.finishExperiment(..., { bot: true })`) in orbit and surface, and moved `#minigame-dialog` closing inside `applySurface`'s transition/seed-change guard so periodic `syncSurface` ticks no longer close active guest minigames.
+- **GitHub Pages auto-merge race (`.github/workflows/site-artifact.yml`):** Added a wait step before checking out `main` when triggered by `workflow_run` on `dev`, ensuring `main` reflects the auto-merged PR before assembling the Pages artifact.
+
+### Changed
+- **Mobile Rocket Construction Wizard (`web/styles.css`, `docs/mobile-responsiveness.md`):** Redesigned `.wizard-dock` / `.chalkboard` for mobile portrait (compact side-by-side layout without chalk tray) and landscape (zero-scroll horizontal briefing strip with buttons always visible).
+- **Local Admin Panel (`multiplayer/admin/index.html`, `multiplayer/admin/admin.css`, `multiplayer/admin/admin.js`):** Styled with Astro Romana's low-poly faceted visual identity (`Chakra Petch` + `Barlow`, chamfered slabs, slanted buttons), added `file://` in-memory storage fallback, URL normalization, and pre-populated `Production VM`.
+
 ## [1.15.0] - 2026-12-01
 
 ### Added

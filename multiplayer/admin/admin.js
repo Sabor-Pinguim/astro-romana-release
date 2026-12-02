@@ -28,23 +28,46 @@
     showToast._t = setTimeout(() => { toastEl.hidden = true; }, 3200);
   }
 
+  let memServers = null;
+  const memTokens = {};
+
+  function normalizeUrl(raw) {
+    let u = String(raw || '').trim();
+    if (!u) return '';
+    u = u.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://');
+    if (!/^https?:\/\//i.test(u)) {
+      u = /^(localhost|127\.0\.0\.1|\[::1\])/i.test(u) ? `http://${u}` : `https://${u}`;
+    }
+    return u.replace(/\/ws\/?$/i, '').replace(/\/+$/, '');
+  }
+
   function loadServers() {
+    if (memServers) return memServers;
     try {
       const list = JSON.parse(localStorage.getItem(SERVERS_KEY) || '[]');
-      if (Array.isArray(list) && list.length) return list;
+      if (Array.isArray(list) && list.length) { memServers = list; return list; }
     } catch {}
-    const origin = location.protocol.startsWith('http') ? location.origin : 'http://localhost:8787';
-    return [{ id: 'default', name: 'This Server', url: origin }];
+    const defaults = location.protocol.startsWith('http')
+      ? [{ id: 'default', name: 'This Server', url: location.origin }, { id: 'vm-prod', name: 'Production VM', url: 'https://v2.35-193-156-110.sslip.io' }]
+      : [{ id: 'vm-prod', name: 'Production VM', url: 'https://v2.35-193-156-110.sslip.io' }, { id: 'default', name: 'Local Dev', url: 'http://localhost:8787' }];
+    memServers = defaults;
+    return defaults;
   }
-  function saveServers(list) { localStorage.setItem(SERVERS_KEY, JSON.stringify(list)); }
+  function saveServers(list) {
+    memServers = list;
+    try { localStorage.setItem(SERVERS_KEY, JSON.stringify(list)); } catch {}
+  }
 
   function loadTokens() {
-    try { return JSON.parse(sessionStorage.getItem(TOKENS_KEY) || '{}'); } catch { return {}; }
+    try { return { ...memTokens, ...JSON.parse(sessionStorage.getItem(TOKENS_KEY) || '{}') }; } catch { return { ...memTokens }; }
   }
   function saveToken(id, token) {
-    const map = loadTokens();
-    map[id] = token;
-    sessionStorage.setItem(TOKENS_KEY, JSON.stringify(map));
+    if (token) memTokens[id] = token; else delete memTokens[id];
+    try {
+      const map = JSON.parse(sessionStorage.getItem(TOKENS_KEY) || '{}');
+      if (token) map[id] = token; else delete map[id];
+      sessionStorage.setItem(TOKENS_KEY, JSON.stringify(map));
+    } catch {}
   }
 
   let servers = loadServers();
@@ -270,6 +293,12 @@
         });
       }
     } catch (err) {
+      if (err.message === 'unauthorized') {
+        saveToken(srv.id, '');
+        showToast('Invalid ADMIN_TOKEN (401)');
+        renderTab();
+        return;
+      }
       showToast(`Error: ${err.message}`);
     }
   }
@@ -295,9 +324,10 @@
   $('#server-form').onsubmit = e => {
     e.preventDefault();
     const name = $('#srv-name').value.trim();
-    const url = $('#srv-url').value.trim().replace(/\/$/, '');
+    const url = normalizeUrl($('#srv-url').value);
+    if (!url) return;
     const token = $('#srv-token').value.trim();
-    const existing = servers.find(s => s.url.replace(/\/$/, '') === url);
+    const existing = servers.find(s => normalizeUrl(s.url) === url);
     const id = existing ? existing.id : ('srv-' + Date.now().toString(36));
     if (existing) {
       existing.name = name || existing.name;
