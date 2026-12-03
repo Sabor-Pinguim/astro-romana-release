@@ -159,29 +159,76 @@
   const starterRocket = () => ({
     booster: { engine: 'merlin-1d', fins: 'fins-small', tank: 'falcon-9-stage-1-tank' },
     stages: [{ type: 'booster', engine: 'rl10', tank: 'centaur-iii-tank' }],
-    habitatId: HABITAT_ID, missionModules: 1, habitat: [], cabin: [],
+    habitatId: HABITAT_ID, missionModules: 1, habitat: [], habitatModules: [[]], cabin: [],
   });
   const readyStarterRocket = () => ({
     ...starterRocket(),
     habitat: ['power-rosa-solar', 'cabin-storm-shelter'],
+    habitatModules: [['power-rosa-solar', 'cabin-storm-shelter']],
     cabin: ['cabin-orion-cockpit'],
   });
+  function normalizeHabitatModules(rocket, count, fallbackItems) {
+    const seen = new Set();
+    const modules = Array.from({ length: count }, (_, index) => {
+      const source = Array.isArray(rocket.habitatModules?.[index]) ? rocket.habitatModules[index] : null;
+      const list = [];
+      if (source) {
+        for (const id of source) {
+          if (typeof id === 'string' && !seen.has(id) && list.length < ITEMS_PER_MISSION_MODULE) {
+            seen.add(id);
+            list.push(id);
+          }
+        }
+      }
+      return list;
+    });
+    if (!Array.isArray(rocket.habitatModules)) {
+      const unique = [...new Set(fallbackItems.filter(id => typeof id === 'string'))];
+      unique.forEach((id, idx) => {
+        modules[Math.min(count - 1, Math.floor(idx / ITEMS_PER_MISSION_MODULE))].push(id);
+      });
+    }
+    return modules;
+  }
+  function ensureHabitatModules(rocket = state.rocket) {
+    const count = Math.max(1, rocket.missionModules || 1);
+    if (!Array.isArray(rocket.habitatModules) || rocket.habitatModules.length !== count) {
+      rocket.habitatModules = normalizeHabitatModules(rocket, count, Array.isArray(rocket.habitat) ? rocket.habitat : []);
+    }
+    return rocket.habitatModules;
+  }
+  function syncHabitat(rocket = state.rocket) {
+    const modules = Array.isArray(rocket.habitatModules) && rocket.habitatModules.length
+      ? rocket.habitatModules
+      : ensureHabitatModules(rocket);
+    rocket.habitatModules = modules;
+    rocket.missionModules = modules.length;
+    rocket.habitat = modules.flat();
+    return modules;
+  }
+  const habitatIndexOf = sel => (sel?.kind === 'habitat' && Number.isInteger(sel.index) ? sel.index : 0);
+  const habitatModuleItems = (rocket, index) => ensureHabitatModules(rocket)[index] || [];
   function normalizeRocket(rocket) {
     const habitatItems = Array.isArray(rocket.habitat) ? rocket.habitat.filter(id => typeof id === 'string') : [];
     const cabin = rocket.cabin.filter(id => typeof id === 'string');
     if (Number.isInteger(rocket.missionModules) && rocket.missionModules >= 1) {
-      return { ...rocket, habitat: habitatItems, cabin, missionModules: Math.min(rocket.missionModules, MAX_ROCKET_MODULES - 2) };
+      const missionModules = Math.min(rocket.missionModules, MAX_ROCKET_MODULES - 2);
+      const habitatModules = normalizeHabitatModules(rocket, missionModules, habitatItems);
+      return { ...rocket, habitatId: HABITAT_ID, missionModules, habitatModules, habitat: habitatModules.flat(), cabin };
     }
     const items = [...habitatItems, ...rocket.stages.map(stage => stage?.item).filter(id => typeof id === 'string')];
     const cabinIds = new Set(CABIN_GROUPS.flatMap(group => group[2]));
     const stages = rocket.stages.filter(stage => stage?.type === 'booster');
     const habitat = [...new Set(items.filter(id => !cabinIds.has(id)))];
+    const missionModules = Math.max(1, Math.min(MAX_ROCKET_MODULES - 2 - stages.length, Math.ceil(habitat.length / ITEMS_PER_MISSION_MODULE)));
+    const habitatModules = normalizeHabitatModules({ habitat }, missionModules, habitat);
     return {
       ...rocket, habitatId: HABITAT_ID,
       stages: stages.map(({ type, engine, tank }) => ({ type, engine, tank })),
-      habitat,
+      habitat: habitatModules.flat(),
+      habitatModules,
       cabin: [...new Set([...cabin, ...items.filter(id => cabinIds.has(id))])],
-      missionModules: Math.max(1, Math.min(MAX_ROCKET_MODULES - 2 - stages.length, Math.ceil(habitat.length / ITEMS_PER_MISSION_MODULE))),
+      missionModules,
     };
   }
   const rocketNeedsReview = rocket => moduleCount(rocket) > MAX_ROCKET_MODULES
@@ -991,7 +1038,10 @@
       :st.dv?`Δv ${U.velocityMs(st.dv)} · TWR ${U.decimal(key==='booster'?m.twr:st.twr,2)}`:st.issue&&key!=='booster'?t('planner.deadWeight'):'';
     if(key==='booster')return [t('planner.stage1Title'),engineSub(r.booster)+(r.booster.fins?t('planner.plusFins'):''),status];
     if(key==='cabin')return [t('planner.cabinTitle'),t('planner.cabinSlotsCount',{used:r.cabin.length,total:CABIN_SLOTS()}),''];
-    if(key.startsWith('habitat'))return [t('planner.assembly.step.habitat'),t('planner.assembly.missionCapacity',{used:r.habitat.length,total:HABITAT_SLOTS()}),''];
+    if(key.startsWith('habitat')){
+      const modIndex=habitatIndexOf(parseKey(key));
+      return [t('planner.assembly.step.habitat'),t('planner.assembly.missionCapacity',{used:habitatModuleItems(r,modIndex).length,total:ITEMS_PER_MISSION_MODULE}),''];
+    }
     const i=+key.slice(6),stage=r.stages[i],item=stage?.item;if(stage?.type==='booster')return [t('planner.stageNTitle',{n:i+2}),engineSub(stage),status];return [t('planner.stageBayTitle',{n:i+2}),item?shortName(item):t('planner.emptyBay'),''];
   }
   // An engine and a tank work together only when they hold the same propellants (specs: `propellants`).
@@ -1488,7 +1538,7 @@
     }));
     const [,stageSub,stageStatus]=propulsion?moduleLabel(moduleKey(sel),DATA?metrics():null):['','',''];
     const summaryText=propulsion?(stageStatus?`${stageSub} · ${stageStatus}`:stageSub)
-      :sel.kind==='habitat'?t('planner.assembly.missionCapacity',{used:rocket.habitat.length,total:HABITAT_SLOTS()})
+      :sel.kind==='habitat'?t('planner.assembly.missionCapacity',{used:habitatModuleItems(rocket,habitatIndexOf(sel)).length,total:ITEMS_PER_MISSION_MODULE})
       :t('planner.summaryCabin',{used:rocket.cabin.length,total:CABIN_SLOTS()});
     $('#catalog-summary').hidden=!summaryText;
     $('#catalog-summary').textContent=summaryText;
@@ -1653,16 +1703,27 @@
       if(!Number.isInteger(index) || !state.rocket.stages[index])return t('planner.errors.stageGone');
       state.rocket.stages.splice(index,1);
     },
-    addMissionModule(){
-      if(moduleCount(state.rocket)>=MAX_ROCKET_MODULES)return t('planner.errors.noRoomStage');
-      state.rocket.missionModules++;
+    addMissionModule(index){
+      const rocket=state.rocket;
+      if(moduleCount(rocket)>=MAX_ROCKET_MODULES)return t('planner.errors.noRoomStage');
+      const modules=ensureHabitatModules(rocket);
+      const at=Number.isInteger(index)?Math.max(0,Math.min(modules.length,index)):modules.length;
+      modules.splice(at,0,[]);
+      syncHabitat(rocket);
     },
-    removeMissionModule(){
+    removeMissionModule(index){
       const rocket=state.rocket;
       if(rocket.missionModules<=1)return t('planner.errors.unknownModule');
       const excess=rocket.habitat.length-HABITAT_SLOTS()+ITEMS_PER_MISSION_MODULE;
       if(excess>0)return t('planner.assembly.freeSlots',{n:excess});
-      rocket.missionModules--;
+      const modules=ensureHabitatModules(rocket);
+      const at=Number.isInteger(index)&&index>=0&&index<modules.length?index:modules.length-1;
+      const [removed]=modules.splice(at,1);
+      for(const id of removed){
+        const target=modules.find(list=>list.length<ITEMS_PER_MISSION_MODULE);
+        if(target)target.push(id);
+      }
+      syncHabitat(rocket);
     },
     setPropulsion(engine,tank,sel){
       if(sel?.kind==='stage'&&state.difficulty!=='hard')return t('planner.assembly.invalidSet');
@@ -1682,20 +1743,38 @@
         return;
       }
       if(sel.kind!=='cabin' && sel.kind!=='habitat')return t('planner.errors.unknownModule');
-      const mission=sel.kind==='habitat';
-      const items=mission?rocket.habitat:rocket.cabin;
+      if(sel.kind==='habitat'){
+        const modules=ensureHabitatModules(rocket);
+        const modIndex=habitatIndexOf(sel);
+        const slotList=modules[modIndex];
+        if(!slotList)return t('planner.errors.unknownModule');
+        for(const list of modules){
+          const existing=list.indexOf(id);
+          if(existing>=0){
+            list.splice(existing,1);
+            syncHabitat(rocket);
+            return;
+          }
+        }
+        if(!HABITAT_PARTS.includes(id))return t('planner.errors.unknownPart');
+        if(slotList.length>=ITEMS_PER_MISSION_MODULE)return t('planner.errors.habitatFull',{max:ITEMS_PER_MISSION_MODULE});
+        slotList.push(id);
+        syncHabitat(rocket);
+        return;
+      }
+      const items=rocket.cabin;
       const index=items.indexOf(id);
       if(index>=0){items.splice(index,1);return;}
-      if(mission?part(id)?.category!=='equipment':!CABIN_GROUPS.some(group=>group[2].includes(id)))return t('planner.errors.unknownPart');
-      const max=mission?HABITAT_SLOTS():CABIN_SLOTS();
-      if(items.length>=max)return t(mission?'planner.errors.habitatFull':'planner.errors.cabinFull',{max});
+      if(!CABIN_GROUPS.some(group=>group[2].includes(id)))return t('planner.errors.unknownPart');
+      const max=CABIN_SLOTS();
+      if(items.length>=max)return t('planner.errors.cabinFull',{max});
       items.push(id);
     },
   };
   function plan(name,...args){
     if(net.isGuest){
       if(name==='togglePart'){const [id,sel]=args;if(sel.kind==='cabin'&&!state.rocket.cabin.includes(id)&&state.rocket.cabin.length>=CABIN_SLOTS()){toast(t('planner.errors.cabinFull',{max:CABIN_SLOTS()}));return false;}
-        if(sel.kind==='habitat'&&!state.rocket.habitat.includes(id)&&state.rocket.habitat.length>=HABITAT_SLOTS()){toast(t('planner.errors.habitatFull',{max:HABITAT_SLOTS()}));return false;}}
+        if(sel.kind==='habitat'&&!state.rocket.habitat.includes(id)&&habitatModuleItems(state.rocket,habitatIndexOf(sel)).length>=ITEMS_PER_MISSION_MODULE){toast(t('planner.errors.habitatFull',{max:ITEMS_PER_MISSION_MODULE}));return false;}}
       net.act('rocket',name,...args);return true;
     }
     const error=ROCKET_ACTIONS[name](...args);
@@ -1724,7 +1803,7 @@
   function addStage(index){if(plan('addStage',index)){toast(t('planner.stageAdded',{n:index+2}));if(!net.isGuest)selectModule(`stage-${index}`);}}
   function addMissionModule(index){
     const tab=state.sel.kind==='habitat'?state.tab:undefined;
-    if(plan('addMissionModule') && !net.isGuest)selectModule(`habitat-${index}`,tab);
+    if(plan('addMissionModule',index) && !net.isGuest)selectModule(index===0?'habitat':`habitat-${index}`,tab);
   }
   function selectAfterRemoval(previous,kind,index){
     if(net.isGuest || previous.kind!==kind || (previous.index||0)<index)return;
@@ -1743,7 +1822,7 @@
   }
   function removeMissionModule(index){
     const previous=state.sel;
-    if(plan('removeMissionModule'))selectAfterRemoval(previous,'habitat',index);
+    if(plan('removeMissionModule',index))selectAfterRemoval(previous,'habitat',index);
   }
   function togglePart(id){plan('togglePart',id,{...state.sel},state.tab);}
 

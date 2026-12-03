@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.18.1] - 2026-12-03
+
+### Fixed
+- **Per-module mission equipment placement (`web/app.js`, `web/views.js`, `tools/web/mobile-audit.mjs`):** Tracked equipment per mission module (`rocket.habitatModules`, synced to `rocket.habitat`) so newly installed equipment is placed in the currently selected mission module instead of falling into lower modules, with per-module slot counters (`used / 4`) and index-aware module insertion/removal.
+- **Mission module part validation (`web/app.js`, `tools/web/mobile-audit.mjs`):** Validated mission module installations against `HABITAT_PARTS` instead of `category === 'equipment'`, fixing the "Unknown part." error when installing `cabin-ared-exercise` or `cabin-storm-shelter`.
+
 ## [1.18.0] - 2026-12-03
 
 ### Added
