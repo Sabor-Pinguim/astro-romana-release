@@ -311,6 +311,16 @@ async function runAudit(cdp, baseUrl, viewports) {
         click('[data-part="comm-dsoc-laser"]');
         click('[data-part="edl-aspire-loftid"]');
         click('[data-part="edl-trn-medli2"]');
+        click('[data-part="comm-electra-marco"]');
+        const placedInSelectedModule = ASTRO.selectedKey() === 'habitat-2'
+          && r.habitatModules[0].length === 1
+          && r.habitatModules[1].length === 0
+          && r.habitatModules[2].includes('comm-electra-marco');
+        click('[data-part="comm-electra-marco"]');
+        click('[data-tab="engineering"]');
+        click('[data-part="cabin-ared-exercise"]');
+        const cabinCategoryInHabitat = r.habitatModules[2].includes('cabin-ared-exercise');
+        click('[data-part="cabin-ared-exercise"]');
         click('[data-remove-module="habitat-1"]');
         click('[data-remove-module="habitat-1"]');
         return {
@@ -324,6 +334,8 @@ async function runAudit(cdp, baseUrl, viewports) {
           firstModuleFull,
           removalBlocked,
           limitReached,
+          placedInSelectedModule,
+          cabinCategoryInHabitat,
           returnedToFirstModule: r.missionModules === 1,
         };
       })()`,
