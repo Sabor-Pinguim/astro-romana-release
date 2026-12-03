@@ -1471,6 +1471,21 @@
             desc: 'Segure o retículo dentro do corredor verde com WASD ou setas, acione o sistema de descida (paraquedas/TRN) e mantenha a estabilidade até tocar o solo.',
             desc_touch: 'Segure o retículo dentro do corredor verde com o direcional ▲ ▼ ◀ ▶, acione o sistema de descida (paraquedas/TRN) e mantenha a estabilidade até tocar o solo.',
           },
+          lucas: {
+            title: 'Roteamento de Energia',
+            desc: 'Clique nos condutores para girá-los 90° e leve energia de PWR até LIFE, NAV e COMM antes do tempo acabar.',
+            desc_touch: 'Toque nos condutores para girá-los 90° e leve energia de PWR até LIFE, NAV e COMM antes do tempo acabar.',
+          },
+          oscar: {
+            title: 'Rastreio de Antena DSN',
+            desc: 'Arraste no radar ou use WASD e setas para manter o anel travado no sinal da Terra em movimento até completar 100% da transmissão.',
+            desc_touch: 'Arraste no radar para manter o anel travado no sinal da Terra em movimento até completar 100% da transmissão.',
+          },
+          maya: {
+            title: 'Escudo Whipple (MMOD)',
+            desc: 'Aponte em volta da nave com o mouse ou gire com A/D e setas para interceptar os micrometeoroides com o escudo Whipple.',
+            desc_touch: 'Arraste em volta da nave para orientar o escudo Whipple e interceptar os micrometeoroides.',
+          },
         },
       },
       marsSky: {

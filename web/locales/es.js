@@ -1471,6 +1471,21 @@
             desc: 'Mantén la nave dentro del corredor verde con WASD o flechas, despliega el frenado (paracaídas/TRN) y estabiliza hasta tocar tierra.',
             desc_touch: 'Mantén la nave dentro del corredor verde con la cruceta ▲ ▼ ◀ ▶, despliega el frenado (paracaídas/TRN) y estabiliza hasta tocar tierra.',
           },
+          lucas: {
+            title: 'Enrutamiento de energía',
+            desc: 'Haz clic en los conductores para girarlos 90° y lleva energía desde PWR hasta LIFE, NAV y COMM antes de que termine el tiempo.',
+            desc_touch: 'Toca los conductores para girarlos 90° y lleva energía desde PWR hasta LIFE, NAV y COMM antes de que termine el tiempo.',
+          },
+          oscar: {
+            title: 'Rastreo de antena DSN',
+            desc: 'Arrastra en el radar o usa WASD y flechas para mantener el anillo fijado en la señal de la Tierra en movimiento hasta llegar al 100%.',
+            desc_touch: 'Arrastra en el radar para mantener el anillo fijado en la señal de la Tierra en movimiento hasta llegar al 100%.',
+          },
+          maya: {
+            title: 'Escudo Whipple (MMOD)',
+            desc: 'Apunta alrededor de la nave con el puntero o gira con A/D y flechas para interceptar los micrometeoroides con el escudo Whipple.',
+            desc_touch: 'Arrastra alrededor de la nave para orientar el escudo Whipple e interceptar los micrometeoroides.',
+          },
         },
       },
       marsSky: {
