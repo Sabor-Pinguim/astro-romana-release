@@ -11,6 +11,13 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.0] - 2026-12-03
+- Split assembly into Propulsion, Mission Modules and Cabin, with module capacity, equipment filters, crew bonuses and landing cargo accounting.
+- Add numbered stage selectors, separate Sets and Fins tabs, saturated insertion controls, an active 3D module outline and a muted rocket minimap.
+- Preview complete rocket performance, install the cheapest viable upper stage, preserve working custom stages and flag unsuitable sets.
+- Increase the base budget to $300M, rebalance Raptor and RS-25, and require a working upper stage for Mars transfer on Normal and Hard.
+- Start new players with Merlin 1D and Falcon 9, small fins, and RL10 and Centaur III.
+
 ## [1.16.3] - 2026-12-03
 - Keep solo mode, difficulty, destination and landing-site selections on their current screens until Continue is pressed.
 - Exercise the selection and confirmation flow in the browser audit.

@@ -1,6 +1,6 @@
 # Especificação: Módulo de Serviço / Mini-Habitat (`service-habitat`)
 
-> **Status:** implementado (montador, voo e cutscenes). O mini-habitat é **obrigatório**: todo foguete já sai com um, fixo entre o último estágio e a cabine, como a própria cabine, e não dá para removê-lo. Toda missão vai a Marte; uma missão só até a órbita é que dispensaria o módulo. Foguetes antigos (de outra versão ou vindos da sala) ganham o habitat com as vagas vazias.
+> **Montagem atual:** a etapa Módulos de missão reaproveita o casco `service-habitat-mars`. O foguete tem até seis módulos, incluindo primeiro propulsor, módulo de missão inicial e cabine. Cada módulo de missão acrescenta duas vagas ao inventário de Engenharia e Minigames. A carga marcada como Descida ou Superfície segue na cabine e entra na massa de pouso. Os cascos dos módulos e os equipamentos de cruzeiro permanecem em órbita. As seções abaixo registram a proposta original.
 
 ## 1. Resumo da decisão
 
