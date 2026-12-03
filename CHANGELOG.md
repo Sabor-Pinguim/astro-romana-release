@@ -11,6 +11,9 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.2] - 2026-12-03
+- Enumerate propulsion combinations with the gameplay telemetry calculation and record Normal and Hard outcomes, including regression cases for oversized upper stages.
+
 ## [1.17.1] - 2026-12-03
 - Open the six-step Dr. Roman guide automatically on a solo player's first visit, advance on completed actions and wait for Done on Cabin bonuses.
 - Float the guide beside highlighted controls or near a screen edge, preserve readable compact layouts and frame Dr. Roman's face and torso.
