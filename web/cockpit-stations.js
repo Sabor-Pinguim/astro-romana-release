@@ -64,6 +64,11 @@
     return active.circuitState();
   }
 
+  function getStationState() {
+    if (!active || !active.stationState) return null;
+    return active.stationState();
+  }
+
   function diffTagHtml(level) {
     const label = tr(`difficulty.${level}.label`);
     return `<span class="tag cs-diff-tag is-${esc(level)}">${esc(label)}</span>`;
@@ -317,6 +322,16 @@
       isFixed: puzzle.isFixed,
       rotateAt,
     });
+    active.stationState = () => ({
+      seat: 'lucas',
+      finished,
+      rows: puzzle.rows,
+      cols: puzzle.cols,
+      grid: puzzle.grid,
+      solution: puzzle.solution,
+      fixed: Array.from({ length: puzzle.rows }, (_, r) =>
+        Array.from({ length: puzzle.cols }, (_, c) => puzzle.isFixed(r, c))),
+    });
 
     paint();
 
@@ -345,6 +360,7 @@
     let timeLeft = cfg.radarSec;
     let progress = 0;
     let aimX = 0, aimY = 0;
+    let curTx = 0, curTy = 0;
     let ptrX = 0, ptrY = 0, pointerActive = false;
     let phase = rng() * Math.PI * 2;
     const freqA = 1.05 + rng() * 0.25, freqB = 0.78 + rng() * 0.22;
@@ -469,6 +485,8 @@
 
       const tx = Math.sin(phase * freqA) * 0.62 + Math.cos(phase * 2.3) * 0.14;
       const ty = Math.cos(phase * freqB) * 0.58 + Math.sin(phase * 1.9) * 0.14;
+      curTx = tx;
+      curTy = ty;
 
       if (pointerActive) {
         const k = Math.min(1, dt * 11);
@@ -541,6 +559,15 @@
 
       if (progress >= 1 || timeLeft <= 0) finish();
     };
+    active.stationState = () => ({
+      seat: 'oscar',
+      finished,
+      tx: curTx,
+      ty: curTy,
+      aimX,
+      aimY,
+      progress,
+    });
     active.raf = requestAnimationFrame(tick);
     active.cleanup = () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -777,6 +804,14 @@
       if (starsEl) starsEl.innerHTML = starsHtml(starsForHits(hits));
       if (resolved >= cfg.shieldWaves) finish();
     };
+    active.stationState = () => ({
+      seat: 'maya',
+      finished,
+      shieldAngle,
+      resolved,
+      total: cfg.shieldWaves,
+      bolts: bolts.filter(b => !b.done).map(b => ({ angle: b.angle, dist: b.dist, warn: b.warn })),
+    });
     active.raf = requestAnimationFrame(tick);
     active.cleanup = () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -808,5 +843,5 @@
     return p.targets.every(tg => solved[tg.r][tg.c]);
   }
 
-  window.ASTRO_COCKPIT_STATIONS = Object.freeze({ mount, unmount, isMounted, drawToMonitor, getLucasCircuitState, verifyCircuit });
+  window.ASTRO_COCKPIT_STATIONS = Object.freeze({ mount, unmount, isMounted, drawToMonitor, getLucasCircuitState, getStationState, verifyCircuit });
 })();

@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.9] - 2026-12-03
+
+### Added
+- **Guide clips and autopilots for the 3 cockpit support minigames (`tools/web/minigame-clips/cockpit-{lucas,oscar,maya}.mjs`, `tools/web/minigame-clips/cockpit-ascent.mjs`, `web/minigame-guide.js`, `web/app.js`, `web/cockpit-stations.js`, `web/locales/{en,pt,es}.js`, `assets/minigames/{en,pt,es}/`):** Registered `cockpit-lucas`, `cockpit-oscar`, and `cockpit-maya` in the `?` tutorial guide (including multiplayer guests on support seats), added autopilot clip scripts, and recorded all 18 GIF clips across `en`/`pt`/`es` for both desktop and `--input touch`.
+
 ## [1.15.8] - 2026-12-03
 
 ### Added

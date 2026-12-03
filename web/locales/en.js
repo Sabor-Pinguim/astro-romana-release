@@ -1471,6 +1471,21 @@
             desc: 'Hold the descent burn inside the green corridor with W/A/S/D or arrows, deploy supersonic drogue/TRN on approach, and hold stability through touchdown.',
             desc_touch: 'Hold the descent burn inside the green corridor with the ▲ ▼ ◀ ▶ pad, deploy supersonic drogue/TRN on approach, and hold stability through touchdown.',
           },
+          lucas: {
+            title: 'Power Bus Routing',
+            desc: 'Click conductor tiles to rotate them 90° and route power from PWR to LIFE, NAV, and COMM before the timer runs out.',
+            desc_touch: 'Tap conductor tiles to rotate them 90° and route power from PWR to LIFE, NAV, and COMM before the timer runs out.',
+          },
+          oscar: {
+            title: 'DSN Antenna Tracking',
+            desc: 'Drag on the radar or use W/A/S/D and arrow keys to keep the tracking ring locked on the moving Earth signal until downlink reaches 100%.',
+            desc_touch: 'Drag on the radar to keep the tracking ring locked on the moving Earth signal until downlink reaches 100%.',
+          },
+          maya: {
+            title: 'Whipple Shield Alignment',
+            desc: 'Aim around the craft with the pointer or rotate with A/D and arrows to intercept incoming micrometeoroids with the Whipple bumper.',
+            desc_touch: 'Drag around the craft to orient the Whipple bumper and intercept incoming micrometeoroids.',
+          },
         },
       },
       marsSky: {

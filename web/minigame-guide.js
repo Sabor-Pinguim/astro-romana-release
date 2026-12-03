@@ -18,6 +18,9 @@
     'cockpit-cabin-dock': { fileId: 'cockpit-cabin-dock', key: 'cabinDock', mechanic: 'piloting' },
     'cockpit-orbital-dock': { fileId: 'cockpit-orbital-dock', key: 'orbitalDock', mechanic: 'piloting' },
     'cockpit-landing': { fileId: 'cockpit-landing', key: 'landing', mechanic: 'piloting' },
+    'cockpit-lucas': { fileId: 'cockpit-lucas', key: 'lucas', mechanic: 'route' },
+    'cockpit-oscar': { fileId: 'cockpit-oscar', key: 'oscar', mechanic: 'aim' },
+    'cockpit-maya': { fileId: 'cockpit-maya', key: 'maya', mechanic: 'aim' },
   };
 
   const t = (key, vars) => window.ASTRO_I18N?.t(key, vars) ?? key;

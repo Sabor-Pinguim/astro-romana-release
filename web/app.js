@@ -3686,9 +3686,17 @@
             : '';
       }
 
+      const supportSeat = !orbitOn && !flight.cutscene && !(flight.orbitalEmergency && flight.orbitalEmergency.stage !== 'control') && !(flight.step === 3 && flight.emergencyStep !== 3)
+        ? (flight.previewStation
+          || (net.mode !== 'solo' && !canAct(stepCrew()) && ['lucas', 'oscar', 'maya'].includes(net.seat) ? net.seat : null))
+        : null;
       const guideBtn = $('#cockpit-guide-toggle');
-      const guideId = !net.isGuest && state.screen === 'cockpit' && flight.orbitalPreview !== 'spectator' && !orbitOn && !flight.cutscene && (!flight.orbitalEmergency || flight.orbitalEmergency.stage === 'control') && flight.step === flight.emergencyStep && flight.active
-        ? (['cockpit-ascent', 'cockpit-cabin-dock', 'cockpit-orbital-dock', 'cockpit-landing'][flight.step] || null)
+      const guideId = state.screen === 'cockpit' && flight.active
+        ? (supportSeat
+          ? `cockpit-${supportSeat}`
+          : (!net.isGuest && flight.orbitalPreview !== 'spectator' && !orbitOn && !flight.cutscene && (!flight.orbitalEmergency || flight.orbitalEmergency.stage === 'control') && flight.step === flight.emergencyStep
+            ? (['cockpit-ascent', 'cockpit-cabin-dock', 'cockpit-orbital-dock', 'cockpit-landing'][flight.step] || null)
+            : null))
         : null;
       const landModeEl = $('#cockpit-landing-mode');
       if (landModeEl) {
@@ -3724,13 +3732,11 @@
         syncFlight(true);
         return;
       }
-      const supportSeat = flight.previewStation
-        || (net.mode !== 'solo' && !canAct(stepCrew()) && ['lucas', 'oscar', 'maya'].includes(net.seat) ? net.seat : null);
       if (supportSeat && flight.active && window.ASTRO_COCKPIT_STATIONS) {
         window.ASTRO_COCKPIT_STATIONS.mount(box, {
           seat: supportSeat,
           difficulty: state.difficulty,
-          seed: state.run?.seed ?? Date.now(),
+          seed: flight.stationSeed ?? state.run?.seed ?? Date.now(),
           allowReplay: Boolean(flight.previewStation),
           tone: (...args) => radAudio.tone(...args),
           onAssist: info => {
@@ -4545,9 +4551,10 @@
       },
       jumpCockpit: step => { startFlight({ preview: true }); flight.cutscene = null; hideFlightCutscene(); if (step === 3) enterDescent(); else if (step > 0) setFlightStep(step); else { flight.step = 0; renderFlightUI(); } },
       previewOrbital: mode => { if (net.mode === 'solo') startFlight({ preview: true, orbitalPreview: mode }); },
-      previewCrewStation: seat => {
+      previewCrewStation: (seat, seed) => {
         if (!['lucas', 'oscar', 'maya'].includes(seat)) return;
         startFlight({ preview: true });
+        if (Number.isFinite(seed)) flight.stationSeed = seed;
         flight.cutscene = null;
         hideFlightCutscene();
         flight.step = 0;
