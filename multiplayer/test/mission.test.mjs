@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createMissionState, startExperiment, finishExperiment, computeMissionResult } from '../mission.mjs';
 import { openDatabase } from '../db.mjs';
 
@@ -118,5 +122,62 @@ test('leaderboard: filters missions and players by player count (All | 1 | 2 | 3
     assert.equal(db.getPlayerLeaderboard({ difficulty: 'hard', players: '2' }).length, 2);
   } finally {
     db.close();
+  }
+});
+
+test('db migration v1: retroactively recalculates legacy stranded missions once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'astro-db-mig-'));
+  const dbPath = join(dir, 'test.sqlite');
+  try {
+    // Seed a legacy DB (user_version = 0) with 3 missions: clean, 1-human-stranded, and 1-of-2-stranded.
+    const seed = openDatabase(dbPath);
+    seed.recordMission({
+      id: 'm-clean', mode: 'multiplayer', site: 'gale', difficulty: 'hard', grade: 'S+', teamScore: 2400,
+      tasksDone: 4, tasksTotal: 4, strandedCount: 0,
+      players: [{ playerName: 'Clean', seat: 'helena', score: 600, grade: 'S+', stranded: false }],
+    });
+    seed.recordMission({
+      id: 'm-solo-stranded', mode: 'multiplayer', site: 'gale', difficulty: 'hard', grade: 'S+', teamScore: 1907,
+      tasksDone: 3, tasksTotal: 4, strandedCount: 1,
+      players: [{ playerName: 'Luisao', seat: 'helena', score: 0, grade: 'F', stranded: true }],
+    });
+    seed.recordMission({
+      id: 'm-duo-stranded', mode: 'multiplayer', site: 'gale', difficulty: 'hard', grade: 'S+', teamScore: 2000,
+      tasksDone: 3, tasksTotal: 4, strandedCount: 1,
+      players: [
+        { playerName: 'Saved', seat: 'helena', score: 600, grade: 'S+', stranded: false },
+        { playerName: 'Left', seat: 'lucas', score: 0, grade: 'F', stranded: true },
+      ],
+    });
+    seed.close();
+
+    // Reset user_version to 0 to simulate pre-1.1.3 database before reopening.
+    const raw = new DatabaseSync(dbPath);
+    raw.exec('PRAGMA user_version = 0');
+    raw.close();
+
+    const migrated = openDatabase(dbPath);
+    const list1 = migrated.getMissionLeaderboard({ limit: 10 });
+    const byId = id => list1.find(m => m.id === id);
+
+    assert.equal(byId('m-clean').teamScore, 2400);
+    assert.equal(byId('m-clean').grade, 'S+');
+
+    assert.equal(byId('m-solo-stranded').teamScore, 0);
+    assert.equal(byId('m-solo-stranded').grade, 'F');
+    assert.equal(byId('m-solo-stranded').players[0].score, 0);
+
+    assert.equal(byId('m-duo-stranded').teamScore, 1500); // 2000 * 0.75
+    assert.equal(byId('m-duo-stranded').grade, 'A');      // capped below S+
+    assert.equal(byId('m-duo-stranded').players.find(p => p.playerName === 'Saved').score, 450); // 600 * 0.75
+    migrated.close();
+
+    // Reopening a second time must NOT re-apply the -25% penalty.
+    const reopened = openDatabase(dbPath);
+    const list2 = reopened.getMissionLeaderboard({ limit: 10 });
+    assert.equal(list2.find(m => m.id === 'm-duo-stranded').teamScore, 1500);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
