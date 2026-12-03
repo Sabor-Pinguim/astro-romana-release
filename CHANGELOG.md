@@ -11,6 +11,18 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.16.0] - 2026-12-03
+
+### Added
+- **Cooperative surface crew interactions & landing radiation nausea (`web/views.js`, `web/app.js`, `web/experiment-run.js`, `web/styles.css`, `index.html`, `web/locales/{en,pt,es}.js`):**
+  - **Landing radiation exposure:** Without a radiation shelter aboard (`cabin-storm-shelter` / `hab-veggie-rad-astrorad`), 1 random crew member (2 on Hard) lands irradiated with 3D camera nausea sway/FOV pulse, green-yellow vignette, distorted minigame stage (capped at 2★), a pulsing 3D ground ring + floating `RAD` tag, and a highlighted `RAD` badge on the crew bar (respecting `prefers-reduced-motion`).
+  - **Proximity crew skills (`E` / tap within 3.4 m, synced in multiplayer via `crew_skill`):**
+    - **Maya (Med-Kit EVA):** Treats any irradiated teammate (and can self-apply if she lands irradiated), clearing nausea and restoring full star caps.
+    - **Helena (EVA Thrusters, up to 2 teammates):** Boosts movement speed by +65% and jump by +25% with dynamic sprint FOV feedback (`EVA+` badge).
+    - **Oscar (Equipment Amplifier, 1 teammate):** Lowers that teammate's minigame difficulty by 1 level (`Hard → Normal`, `Normal → Easy`) and unlocks a balanced 4th bonus star (`+15` pts, `AMP` badge).
+    - **Lucas (Suit Recovery Module, 1 teammate):** Adds a random surface recovery experiment to the map (3D block, goal entry, compass marker, `MOD` badge) that replaces the team's lowest base experiment score without inflating the mission score cap.
+- **Persistent rocket compass indicator (`web/views.js`, `web/styles.css`):** Upgraded the lander marker on the surface compass to a high-contrast geometric SVG rocket badge with live distance in meters, clamping to the left/right edges with directional arrows whenever the rocket is behind the player.
+
 ## [1.15.9] - 2026-12-03
 
 ### Added

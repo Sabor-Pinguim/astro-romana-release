@@ -3901,6 +3901,21 @@
         }
       }
       surf.run = state.run;
+      // Landing radiation exposure (game-balance): without a radiation shelter aboard, 1 crew member (2 on Hard)
+      // picked deterministically from the run seed lands with radiation nausea until Maya treats them.
+      if (RUN() && state.run) {
+        const buffs = RUN().ensureBuffs(state.run);
+        if (!flight.design?.hasShelter && buffs.irradiated.length === 0) {
+          const rng = window.ASTRO_EXPERIMENTS?.random?.rngFor(state.run.seed, 'landing-rad') || Math.random;
+          const pool = crew.map(c => c.id);
+          const count = state.difficulty === 'hard' ? 2 : 1;
+          for (let i = 0; i < count && pool.length; i++) {
+            const pickIdx = Math.floor(rng() * pool.length);
+            buffs.irradiated.push(pool.splice(pickIdx, 1)[0]);
+          }
+          state.run.consequences.irradiated = buffs.irradiated[0] || null;
+        }
+      }
       surf.tasks = RUN() && state.run ? RUN().tasks(state.run, 'surface') : SURFACE_TASKS;
       for (const task of surf.tasks) if (state.run?.results[task.id]) surf.completed.add(task.id);
       surf.bots = RUN() && state.run ? RUN().bots(state.run, onSurfaceBotDone) : null;
@@ -3911,8 +3926,11 @@
       showScreen('surface');
       radAudio.startSurfaceBed();
       // After the controls hint the surface shows on landing (web/views.js), so it is not replaced by it.
-      const dosed = state.run?.consequences?.irradiated;
-      if (dosed) setTimeout(() => { if (surf.active) toast(t('surface.irradiatedToast', { name: crewNameOf(dosed) })); }, IRRADIATED_TOAST_DELAY_MS);
+      const dosedList = RUN()?.ensureBuffs?.(state.run)?.irradiated || [];
+      if (dosedList.length) {
+        const names = dosedList.map(id => crewNameOf(id)).join(', ');
+        setTimeout(() => { if (surf.active) toast(t('surface.irradiatedToast', { name: names })); }, IRRADIATED_TOAST_DELAY_MS);
+      }
       window.dispatchEvent(new CustomEvent('astro:land', { detail: { site: state.site, crew: surf.activeCrew, seed: surf.seed } }));
       updateSurfaceTimer();
       syncSurface(true);
@@ -3925,7 +3943,7 @@
     // stars: 0–3 from the minigame (web/minigames/core.js).
     function completeSurfaceTask(id, by, stars = 0) {
       const task = surf.tasks.find(item => item.id === id);
-      stars = Math.max(0, Math.min(3, Number(stars) | 0));
+      stars = Math.max(0, Math.min(4, Number(stars) | 0));
       if (net.isGuest) { // the host confirms; the block shows done right away
         if (surf.active && task && task.crew === surf.activeCrew && !surf.completed.has(id)) {
           net.act('task', id, stars); surf.completed.add(id);
@@ -3942,6 +3960,45 @@
       radAudio.tone(860, 0.14, 'triangle', 0.06);
       crewToast(surf.completed.size === surf.tasks.length ? t('surface.allDoneToast') : t('surface.taskDoneToast', { id, title: task.title, done: surf.completed.size, total: surf.tasks.length }));
       window.dispatchEvent(new CustomEvent('astro:surface', { detail: surf }));
+    }
+
+    // Cooperative surface proximity skills (Maya heal/self-heal, Helena +35% EVA speed ×2, Oscar -1 diff + 4★ ×1, Lucas +1 bonus minigame ×1).
+    function useCrewSkill(kind, target, by) {
+      if (!surf.active || !state.run || !RUN()) return false;
+      if (net.isGuest) { net.act('crew_skill', kind, target); return true; }
+      const actor = by ? Object.keys(surf.control || {}).find(id => surf.control[id] === by) : surf.activeCrew;
+      if (!actor || !crew.some(c => c.id === target)) return false;
+      const buffs = RUN().ensureBuffs(state.run);
+      if (kind === 'heal' && actor === 'maya' && buffs.irradiated.includes(target)) {
+        buffs.irradiated = buffs.irradiated.filter(id => id !== target);
+        if (state.run.consequences?.irradiated === target) state.run.consequences.irradiated = buffs.irradiated[0] || null;
+        radAudio.tone(740, 0.14, 'triangle', 0.06);
+        crewToast(t('surface.skillHealToast', { name: crewNameOf(target) }));
+      } else if (kind === 'self_heal' && actor === 'maya' && buffs.irradiated.includes('maya')) {
+        buffs.irradiated = buffs.irradiated.filter(id => id !== 'maya');
+        if (state.run.consequences?.irradiated === 'maya') state.run.consequences.irradiated = buffs.irradiated[0] || null;
+        radAudio.tone(740, 0.14, 'triangle', 0.06);
+        crewToast(t('surface.skillSelfHealToast'));
+      } else if (kind === 'helena_boost' && actor === 'helena' && target !== 'helena' && buffs.helena.length < 2 && !buffs.helena.includes(target)) {
+        buffs.helena.push(target);
+        radAudio.tone(660, 0.12, 'triangle', 0.05);
+        crewToast(t('surface.skillHelenaToast', { name: crewNameOf(target), left: 2 - buffs.helena.length }));
+      } else if (kind === 'oscar_amp' && actor === 'oscar' && target !== 'oscar' && !buffs.oscar) {
+        buffs.oscar = target;
+        radAudio.tone(820, 0.14, 'triangle', 0.05);
+        crewToast(t('surface.skillOscarToast', { name: crewNameOf(target) }));
+      } else if (kind === 'lucas_mod' && actor === 'lucas' && target !== 'lucas' && !buffs.lucas) {
+        const bonusId = RUN().addBonusExperiment(state.run, target);
+        if (!bonusId) return false;
+        surf.tasks = RUN().tasks(state.run, 'surface');
+        radAudio.tone(580, 0.14, 'triangle', 0.05);
+        crewToast(t('surface.skillLucasToast', { name: crewNameOf(target), id: bonusId }));
+      } else {
+        return false;
+      }
+      syncSurface(true);
+      window.dispatchEvent(new CustomEvent('astro:surface-buffs'));
+      return true;
     }
 
     // A bot finished an AI crew member's surface experiment (1–2 stars, plan §4.12).
@@ -4361,18 +4418,18 @@
       const waiting = net.peers.filter(p => p.online && !p.host && !surf.loaded.has(p.id));
       return !waiting.length || performance.now() - surf.startedAt > LOAD_WAIT_MS;
     }
-    let guestSurface = false, shownControl = '';
+    let guestSurface = false, shownControl = '', shownBuffs = '';
     function applySurface(o) {
       if (!net.isGuest || !o?.seed || o.active === false) return;
       flight.active = false;
       hideFlightCutscene();
       surf.timerSec = o.timerSec; surf.completed = new Set(o.completed); surf.control = o.control; surf.active = o.active;
       const runChanged = Boolean(o.run && surf.run?.seed !== o.run.seed);
-      if (o.run) state.run = o.run;
+      if (o.run) { state.run = o.run; surf.run = state.run; }
       else if (o.results && state.run) state.run.results = o.results;
       if (!guestSurface || surf.seed !== o.seed || state.screen !== 'surface' || runChanged) {
         if ($('#minigame-dialog')?.open) $('#minigame-dialog').close();
-        guestSurface = true; shownControl = '';
+        guestSurface = true; shownControl = ''; shownBuffs = '';
         flight.design ||= captureDesign();
         surf.stranded = []; surf.seed = o.seed;
         surf.run = state.run; // the host's draw (flight snapshot / surface snapshot): the same surface experiments here
@@ -4382,6 +4439,12 @@
         showScreen('surface');
         radAudio.startSurfaceBed();
         window.dispatchEvent(new CustomEvent('astro:land', { detail: { site: state.site, crew: surf.activeCrew, seed: o.seed } }));
+      }
+      const buffSig = JSON.stringify({ b: state.run?.crewBuffs || null, n: state.run?.experiments?.length || 0 });
+      if (buffSig !== shownBuffs) {
+        shownBuffs = buffSig;
+        if (RUN() && state.run) surf.tasks = RUN().tasks(state.run, 'surface');
+        window.dispatchEvent(new CustomEvent('astro:surface-buffs'));
       }
       updateSurfaceTimer();
       const control = JSON.stringify(o.control);
@@ -4459,6 +4522,7 @@
         remoteInput.set(from.seat, { keys: new Set((Array.isArray(keys) ? keys : []).filter(k => PILOT_KEYS.includes(k))),
           hold: hold && typeof hold === 'object' ? Object.fromEntries(HOLDS.filter(h => hold[h]).map(h => [h, true])) : null });
       } else if (data.name === 'task') completeSurfaceTask(String(args[0]), from.id, args[1]);
+      else if (data.name === 'crew_skill') useCrewSkill(String(args[0]), String(args[1]), from.id);
       else if (data.name === 'exp') { // an orbit experiment finished by its seat owner
         const id = String(args[0]), e = window.ASTRO_EXPERIMENTS?.byId(id);
         if (e && e.place === 'orbit' && e.crew === from.seat && flight.orbit?.active && state.run?.experiments.includes(id)) recordOrbit(id, Math.max(0, Math.min(3, Number(args[1]) | 0)), from.id);
@@ -4536,7 +4600,7 @@
     // Guest: the host left the cockpit or the surface (another mission, or the room closed).
     function leaveMission() { lastCockpitGuideId = null; window.ASTRO_MINIGAME_GUIDE?.close('cockpit'); guestFlight = false; guestSurface = false; flight.active = false; surf.active = false; radAudio.stopAll(); }
 
-    return { startFlight, failLaunch, handleCockpitAction, setPilotHold, startSurface, completeSurfaceTask, board: () => board(null), flight, surf,
+    return { startFlight, failLaunch, handleCockpitAction, setPilotHold, startSurface, completeSurfaceTask, useCrewSkill, board: () => board(null), flight, surf,
       applyFlight, applySurface, onAct, onEvent, onPeers, leaveMission, requestCrew, myCrew,
       // Who is acting in the cockpit now (the solo camera and the lower-seat displays follow them): the crew member
       // playing an orbit experiment, Lucas while a breaker is tripped, else the step's crew (step 2: Oscar flies the

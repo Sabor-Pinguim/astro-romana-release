@@ -2195,7 +2195,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   // land (close enough to visit all four within the launch window).
   // Radiation dose from the solar storm (web/app.js, docs/rocket-consequences.md): that crew member moves slower.
   const DOSE_SPEED = 0.7; // game-balance: share of the normal walking and running speed
-  const doseOf = id => (window.ASTRO?.state.run?.consequences?.irradiated === id ? DOSE_SPEED : 1);
+  const HELENA_SPEED_MULT = 1.65, HELENA_JUMP_MULT = 1.25, CREW_REACH = 3.4; // game-balance: EVA thruster boost & teammate interaction radius
+  const curRun = () => sim()?.surf?.run || window.ASTRO?.state?.run || null;
+  const isIrradiated = id => Boolean(window.ASTRO_RUN?.isIrradiated?.(curRun(), id) || curRun()?.consequences?.irradiated === id);
+  const hasHelenaBuff = id => Boolean(window.ASTRO_RUN?.hasHelenaBuff?.(curRun(), id));
+  const doseOf = id => (isIrradiated(id) ? DOSE_SPEED : 1) * (hasHelenaBuff(id) ? HELENA_SPEED_MULT : 1);
   const WALK = 2.2, RUN = 4.6, JUMP = 2.6, REACH = 3.2, BOARD_REACH = 5, BOARD_SAFE_R = 6.5, SPOT_MIN = 20, SPOT_MAX = 75, SPOT_GAP = 28;
   // Where each crew member stands after touchdown (m, south of the lander) and where NPCs rush to board in the final 10 s.
   const CREW_START = { helena: [-5.4, 6.6], lucas: [-1.8, 7.5], oscar: [2.1, 7.5], maya: [5.7, 6.3] };
@@ -2772,6 +2776,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const { hf, scene } = world, tags = $s('surface-tags'), spots = [], lim = hf.half - 24, rand = seeded(seed ?? Math.floor(Math.random() * 2 ** 31));
     for (const b of world.blocks) scene.remove(b);
     tags.innerHTML = ''; world.blocks = []; world.colliders = [{ x: 0, z: 0, r: 2.9 }];
+    for (const o of world.avatars?.values?.() || []) o.radTag = null;
     if (world.terrain?.userData?.alienCat?.collider) world.colliders.push(world.terrain.userData.alienCat.collider);
     for (const exp of tasks()) {
       let spot = null;
@@ -2798,8 +2803,18 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   // In a room, an astronaut another player moves cannot be taken.
   function renderCrewBar() {
     const control = sim()?.surf.control || {};
-    $s('surface-crew').innerHTML = ui.crew.map((c, i) => { const other = mp() && c.id !== s.crew && !!control[c.id] && control[c.id] !== net().you.id;
-      return `<button type="button" data-crew="${c.id}" style="--crew:${c.color}" aria-pressed="${c.id === s.crew}" ${other ? 'disabled' : ''}>${c.name}<small>${other ? t('common.player') : touchUi() ? '' : t('surface.keyHint', { n: i + 1 })}</small></button>`; }).join('');
+    const buffs = window.ASTRO_RUN?.ensureBuffs?.(curRun());
+    $s('surface-crew').innerHTML = ui.crew.map((c, i) => {
+      const other = mp() && c.id !== s.crew && !!control[c.id] && control[c.id] !== net().you.id;
+      const rad = Boolean(buffs?.irradiated?.includes(c.id));
+      const icons = [
+        rad ? '<span class="crew-fx is-rad">RAD</span>' : '',
+        buffs?.helena?.includes(c.id) ? '<span class="crew-fx is-spd">EVA+</span>' : '',
+        buffs?.oscar === c.id ? '<span class="crew-fx is-amp">AMP</span>' : '',
+        buffs?.lucas === c.id ? '<span class="crew-fx is-mod">MOD</span>' : '',
+      ].join('');
+      return `<button type="button" data-crew="${c.id}" class="${rad ? 'is-irradiated' : ''}" style="--crew:${c.color}" aria-pressed="${c.id === s.crew}" ${other ? 'disabled' : ''}>${c.name}${icons ? `<span class="crew-fx-row">${icons}</span>` : ''}<small>${other ? t('common.player') : touchUi() ? '' : t('surface.keyHint', { n: i + 1 })}</small></button>`;
+    }).join('');
   }
   $s('surface-crew').addEventListener('click', e => { const b = e.target.closest('[data-crew]'); if (b && world) switchCrew(b.dataset.crew); });
   function switchCrew(id) {
@@ -2807,6 +2822,45 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (mp()) { sim()?.requestCrew(id); return; } // the host hands out the AI astronauts (astro:control below)
     useCrew(id).then(() => ui.toast(t('surface.nowControlling', { name: ui.crew.find(c => c.id === id).name })));
   }
+  function addMissingBlocks() {
+    if (!world || !world.hf) return;
+    const existing = new Set(world.blocks.map(b => b.userData.exp.id));
+    const missing = tasks().filter(exp => !existing.has(exp.id));
+    if (!missing.length) return;
+    const { hf, scene } = world, tags = $s('surface-tags'), lim = hf.half - 24;
+    const spots = world.blocks.map(b => ({ x: b.position.x, z: b.position.z }));
+    const rand = seeded((sim()?.surf?.seed ?? 1) ^ 0x51a7b0);
+    const goalsUl = $s('surface-goals');
+    for (const exp of missing) {
+      let spot = null;
+      for (let attempt = 0; attempt < 300 && !spot; attempt++) {
+        const r = SPOT_MIN + rand() * (SPOT_MAX - SPOT_MIN), a = rand() * Math.PI * 2, x = Math.sin(a) * r, z = Math.cos(a) * r;
+        const ok = Math.abs(x) < lim && Math.abs(z) < lim && hf.slope(x, z) < .2 && spots.every(p => Math.hypot(p.x - x, p.z - z) > SPOT_GAP * 0.7);
+        if (ok || attempt === 299) spot = { x, z };
+      }
+      spots.push(spot);
+      const owner = ui.crew.find(c => c.id === exp.crew), block = makeBlock(exp, owner.color);
+      block.position.set(spot.x, hf.at(spot.x, spot.z), spot.z);
+      scene.add(block);
+      world.blocks.push(block);
+      world.colliders.push({ x: spot.x, z: spot.z, r: 1.1 });
+      const tag = document.createElement('span');
+      tag.className = 'surface-tag'; tag.style.setProperty('--crew', owner.color);
+      tags.append(tag);
+      block.userData.tag = tag;
+      if (goalsUl && !goalsUl.querySelector(`[data-goal="${exp.id}"]`)) {
+        goalsUl.insertAdjacentHTML('beforeend', `<li data-goal="${exp.id}" style="--crew:${owner.color}"><span class="goal-chip"></span><span class="goal-name"><strong>${exp.id} · ${exp.title}</strong><small>${owner.name}</small></span><span class="goal-dist"></span><span class="goal-arrow"></span></li>`);
+      }
+    }
+    buildCompass();
+  }
+  window.addEventListener('astro:surface-buffs', () => {
+    if (!world || !s.ready) return;
+    addMissingBlocks();
+    renderCrewBar();
+    s.prompt = '';
+    updateHud();
+  });
   window.addEventListener('astro:control', () => {
     if (!world || !s.ready || !mp()) return;
     const mine = sim()?.myCrew();
@@ -2934,6 +2988,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       + `<span class="cmp-mark lander" title="${t('surface.landerTitle')}"></span>`
       + world.blocks.map(b => `<span class="cmp-mark" data-mark="${b.userData.exp.id}" style="--crew:${ui.crew.find(c => c.id === b.userData.exp.crew).color}"></span>`).join('');
     compassItems = [...compassEl.children].map(el => ({ el, deg: el.dataset.deg == null ? null : +el.dataset.deg,
+      isLander: el.classList.contains('lander'),
       at: el.classList.contains('lander') ? new THREE.Vector3() : world.blocks.find(b => b.userData.exp.id === el.dataset.mark)?.position, id: el.dataset.mark }));
   }
   function updateCompass() {
@@ -2941,6 +2996,20 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     for (const it of compassItems) {
       const bearing = it.deg ?? (Math.atan2(it.at.x - s.pos.x, -(it.at.z - s.pos.z)) * 180 / Math.PI + 360) % 360;
       const d = ((bearing - heading + 540) % 360) - 180;
+      if (it.isLander) {
+        const distM = Math.round(Math.hypot(s.pos.x, s.pos.z));
+        const clamped = clamp(d, -90, 90);
+        const edgeLeft = d < -90, edgeRight = d > 90;
+        it.el.hidden = false;
+        it.el.classList.toggle('is-edge-left', edgeLeft);
+        it.el.classList.toggle('is-edge-right', edgeRight);
+        it.el.style.left = `${edgeLeft ? 34 : edgeRight ? Math.max(34, half * 2 - 34) : half + clamped / 90 * (half - 28)}px`;
+        const arrowL = edgeLeft ? '<span class="cmp-arr">&lsaquo;</span>' : '';
+        const arrowR = edgeRight ? '<span class="cmp-arr">&rsaquo;</span>' : '';
+        const shipSvg = '<svg class="cmp-ship-ico" viewBox="0 0 12 14" aria-hidden="true"><polygon points="6,1 10,8 8,8 8,12 4,12 4,8 2,8" fill="currentColor"/></svg>';
+        it.el.innerHTML = `${arrowL}${shipSvg}<span>${distM}m</span>${arrowR}`;
+        continue;
+      }
       it.el.hidden = Math.abs(d) > 90;
       if (!it.el.hidden) it.el.style.left = `${half + d / 90 * (half - 8)}px`;
       if (it.id) it.el.classList.toggle('done', isDone(it.id));
@@ -3053,10 +3122,50 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   // (stage, completion card, auto close) and the rules record the stars (sim().completeSurfaceTask).
   const nearBlock = () => world.blocks.find(b => Math.hypot(b.position.x - s.pos.x, b.position.z - s.pos.z) <= REACH) ?? null;
   const nearLander = () => Math.hypot(s.pos.x, s.pos.z) <= BOARD_REACH;
+  function nearMate() {
+    if (!world?.avatars) return null;
+    let best = null, bestD = CREW_REACH;
+    for (const [id, o] of world.avatars) {
+      if (id === s.crew) continue;
+      const d = Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z);
+      if (d <= bestD) { bestD = d; best = o; }
+    }
+    return best;
+  }
+  function availableCrewAction() {
+    const run = curRun();
+    const buffs = window.ASTRO_RUN?.ensureBuffs?.(run);
+    if (!buffs) return null;
+    const mate = nearMate();
+    const mateName = mate ? (ui.crew.find(c => c.id === mate.id)?.name ?? mate.id) : '';
+    if (s.crew === 'maya') {
+      if (mate && buffs.irradiated.includes(mate.id)) return { kind: 'heal', target: mate.id, name: mateName };
+      if (buffs.irradiated.includes('maya')) return { kind: 'self_heal', target: 'maya', name: ui.crew.find(c => c.id === 'maya')?.name ?? 'Maya' };
+      return null;
+    }
+    if (!mate) return null;
+    if (s.crew === 'helena' && buffs.helena.length < 2 && !buffs.helena.includes(mate.id)) {
+      return { kind: 'helena_boost', target: mate.id, name: mateName, used: buffs.helena.length };
+    }
+    if (s.crew === 'oscar' && !buffs.oscar) return { kind: 'oscar_amp', target: mate.id, name: mateName };
+    if (s.crew === 'lucas' && !buffs.lucas) return { kind: 'lucas_mod', target: mate.id, name: mateName };
+    return null;
+  }
   function interact() {
     if (!world || !s.ready) return;
     const b = nearBlock();
-    if (!b) { if (nearLander()) { release(); sim()?.board(); } return; }
+    const ownOpenBlock = b && !isDone(b.userData.exp.id) && b.userData.exp.crew === s.crew;
+    if (!ownOpenBlock) {
+      const skill = availableCrewAction();
+      if (skill) {
+        sim()?.useCrewSkill?.(skill.kind, skill.target);
+        s.prompt = '';
+        updateHud();
+        return;
+      }
+      if (!b && nearLander()) { release(); sim()?.board(); return; }
+    }
+    if (!b) return;
     const e = b.userData.exp;
     if (isDone(e.id)) return;
     if (e.crew !== s.crew) return;
@@ -3134,7 +3243,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     s.speed = speed;
     const ground = hf.at(s.pos.x, s.pos.z);
-    if (s.grounded && s.jump && input) { s.vy = JUMP; s.grounded = false; }
+    if (s.grounded && s.jump && input) { s.vy = JUMP * (hasHelenaBuff(s.crew) ? HELENA_JUMP_MULT : 1); s.grounded = false; }
     s.jump = false;
     if (s.grounded) s.pos.y = ground;
     else { s.vy -= MARS_G * dt; s.pos.y += s.vy * dt; if (s.pos.y <= ground) { s.pos.y = ground; s.vy = 0; s.grounded = true; } }
@@ -3317,21 +3426,33 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     poseText = text; poseSentAt = now;
     net().pose({ av });
   }
-  function placeCamera() {
+  function placeCamera(now = performance.now()) {
     const { camera, avatar: a } = world;
+    const sick = isIrradiated(s.crew);
+    const boosted = hasHelenaBuff(s.crew) && s.speed > 0.4;
+    const tSec = now * 0.001;
+    const roll = sick && !reduce ? Math.sin(tSec * 1.9) * 0.048 + Math.sin(tSec * 3.1) * 0.016 : 0;
+    const swayP = sick && !reduce ? Math.cos(tSec * 1.35) * 0.022 : 0;
+    const baseFov = boosted && !reduce ? 78 : 72;
+    const wantFov = sick && !reduce ? baseFov + Math.sin(tSec * 2.1) * 3.0 : baseFov;
+    if (Math.abs(camera.fov - wantFov) > 0.05) {
+      camera.fov += (wantFov - camera.fov) * 0.14;
+      camera.updateProjectionMatrix();
+    }
     fwd.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
     if (s.mode === 'first') {
       a.body.updateMatrixWorld(true);
       if (reduce) eye.set(s.pos.x, s.pos.y + a.eyeY, s.pos.z); else a.head.getWorldPosition(eye);
       // Eyes in front of the suit; further forward when looking down, so the chest, legs and feet come into view.
       camera.position.copy(eye).addScaledVector(fwd, .3 + .22 * Math.max(0, -Math.sin(s.pitch))); camera.position.y += .14;
-      camera.rotation.set(s.pitch, s.yaw, 0);
+      camera.rotation.set(s.pitch + swayP, s.yaw, roll);
     } else {
       look.copy(s.pos); look.y += 1.45;
       const cp = Math.cos(s.pitch);
       camera.position.copy(look).add(tmp.set(Math.sin(s.yaw) * cp, -Math.sin(s.pitch), Math.cos(s.yaw) * cp).multiplyScalar(4.4));
       camera.position.y = Math.max(camera.position.y, world.hf.at(camera.position.x, camera.position.z) + .4);
       camera.lookAt(look);
+      if (roll) camera.rotateZ(roll * 0.7);
     }
   }
   function updateHud() {
@@ -3372,17 +3493,34 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         ecEl.hidden = true;
       }
     }
+    const sick = isIrradiated(s.crew);
+    root.classList.toggle('is-nausea', sick);
+    const nauseaEl = $s('surface-nausea-pill');
+    if (nauseaEl) {
+      nauseaEl.hidden = !sick;
+      if (sick) nauseaEl.textContent = t(s.crew === 'maya' ? 'surface.nauseaSelfMaya' : 'surface.nauseaBanner');
+    }
     const b = nearBlock(), e = b?.userData.exp, owner = e && ui.crew.find(c => c.id === e.crew);
-    const state = e ? (isDone(e.id) ? 'done' : e.crew === s.crew ? 'run' : 'locked') : nearLander() ? 'board' : '';
-    const key = state + (e?.id ?? '') + s.crew;
+    const ownOpen = Boolean(e && !isDone(e.id) && e.crew === s.crew);
+    const skill = !ownOpen ? availableCrewAction() : null;
+    const state = ownOpen ? 'run'
+      : skill ? `skill:${skill.kind}`
+      : e ? (isDone(e.id) ? 'done' : 'locked')
+      : nearLander() ? 'board' : '';
+    const key = state + (e?.id ?? '') + (skill?.target ?? '') + (skill?.used ?? '') + s.crew;
     if (key === s.prompt) return;
     s.prompt = key; promptEl.hidden = !state; promptEl.disabled = state === 'locked' || state === 'done';
     if (!state) return;
-    promptEl.className = 'surface-prompt' + (state === 'run' || state === 'board' ? '' : ' ' + state);
+    promptEl.className = 'surface-prompt' + (state === 'run' || state === 'board' || state.startsWith('skill:') ? (state.startsWith('skill:') ? ' is-skill' : '') : ' ' + state);
     const keyLabel = t(touchUi() ? 'surface.tapAction' : 'surface.keyAction');
     promptEl.textContent = state === 'board' ? t('surface.promptBoard', { key: keyLabel, done: surf?.completed.size ?? 0, total: tasks().length })
       : state === 'done' ? t('surface.promptDone', { id: e.id, title: e.title })
       : state === 'run' ? t('surface.promptRun', { key: keyLabel, id: e.id, title: e.title })
+      : state === 'skill:heal' ? t('surface.promptSkillHeal', { key: keyLabel, name: skill.name })
+      : state === 'skill:self_heal' ? t('surface.promptSkillSelfHeal', { key: keyLabel })
+      : state === 'skill:helena_boost' ? t('surface.promptSkillHelena', { key: keyLabel, name: skill.name, left: 2 - skill.used })
+      : state === 'skill:oscar_amp' ? t('surface.promptSkillOscar', { key: keyLabel, name: skill.name })
+      : state === 'skill:lucas_mod' ? t('surface.promptSkillLucas', { key: keyLabel, name: skill.name })
       : t('surface.promptLocked', { id: e.id, name: owner.name });
   }
   const v = new THREE.Vector3();
@@ -3397,6 +3535,48 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       if (!show) continue;
       tag.textContent = isDone(exp.id) ? `${exp.id} ✓` : `${exp.id} · ${U.distanceM(dist, 0)}`;
       tag.style.transform = `translate(${(v.x + 1) / 2 * world.width}px, ${(1 - v.y) / 2 * world.height}px)`;
+    }
+    // Floating 3D status tags + pulsing ground ring on irradiated teammates so Maya & the crew can spot them across Mars.
+    const tagsEl = $s('surface-tags');
+    if (world.avatars && tagsEl) {
+      for (const [id, o] of world.avatars) {
+        const sick = isIrradiated(id);
+        if (sick && !o.radRing) {
+          const ringGeo = new THREE.RingGeometry(0.65, 0.92, 6);
+          const ringMat = new THREE.MeshBasicMaterial({ color: 0xc6e047, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
+          const ring = new THREE.Mesh(ringGeo, ringMat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.08;
+          o.body.add(ring);
+          o.radRing = ring;
+        }
+        if (o.radRing) {
+          o.radRing.visible = sick && o.body.visible;
+          if (sick && !reduce) {
+            const pulse = 0.92 + Math.sin(now * 0.006) * 0.16;
+            o.radRing.scale.setScalar(pulse);
+            o.radRing.rotation.z = now * 0.0012;
+          }
+        }
+        if (id === s.crew) { if (o.radTag) o.radTag.hidden = true; continue; }
+        if (sick && !o.radTag) {
+          const elTag = document.createElement('span');
+          elTag.className = 'surface-tag is-rad-alert';
+          tagsEl.append(elTag);
+          o.radTag = elTag;
+        }
+        if (o.radTag) {
+          const dist = Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z);
+          v.copy(o.pos); v.y += 2.15; v.project(camera);
+          const show = sick && o.body.visible && v.z < 1 && dist < 260;
+          o.radTag.hidden = !show;
+          if (show) {
+            const cname = ui.crew.find(c => c.id === id)?.name ?? id;
+            o.radTag.textContent = `RAD · ${cname} · ${U.distanceM(dist, 0)}`;
+            o.radTag.style.transform = `translate(${(v.x + 1) / 2 * world.width}px, ${(1 - v.y) / 2 * world.height}px)`;
+          }
+        }
+      }
     }
   }
   window.addEventListener('astro:settings', () => {
@@ -3686,7 +3866,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     if (!dlg.open) step(dt); else if (mp()) step(dt, false);
     if (mp() && (poseClock += dt * 1000) >= POSE_MS) { poseClock = 0; sendPoses(now); }
-    placeCamera();
+    placeCamera(now);
     world.sky.position.copy(world.camera.position);
     world.sun.target.position.copy(s.pos); world.sun.position.copy(s.pos).addScaledVector(world.sunDir, 90);
     placeTags(now); updateCompass();
