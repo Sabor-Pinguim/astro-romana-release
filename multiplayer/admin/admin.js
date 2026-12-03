@@ -23,6 +23,7 @@
   let prefillBan = null;
   let inspectedChatRoom = null;
   let gmDisplayName = 'GM';
+  const lbFilter = { difficulty: 'all', players: 'all', site: 'all' };
 
   const ANTICHEAT_TYPES = new Set(['pose-anomaly', 'exp-anomaly']);
   const MODERATION_TYPES = new Set(['name-blocked', 'room-name-blocked', 'chat-censored']);
@@ -398,18 +399,47 @@
         lastEventsData = await api(srv, '/api/admin/events?limit=200');
         renderEventsPane();
       } else if (activeTab === 'leaderboard') {
-        const d = await api(srv, '/api/admin/leaderboard?limit=50');
-        $('#tab-leaderboard').innerHTML = `<div class="card"><h2>Recorded Missions (${d.entries.length})</h2>
-          <table><thead><tr><th>ID</th><th>Site / Diff</th><th>Score</th><th>Grade</th><th>Verified</th><th>Players</th><th>Action</th></tr></thead><tbody>
-          ${d.entries.map(m => `<tr>
+        const qs = new URLSearchParams({ limit: '100', difficulty: lbFilter.difficulty, players: lbFilter.players, site: lbFilter.site });
+        const d = await api(srv, `/api/admin/leaderboard?${qs}`);
+        $('#tab-leaderboard').innerHTML = `<div class="card">
+          <div class="ev-head">
+            <h2>Recorded Missions (${d.entries.length})</h2>
+            <div class="ev-filters">
+              <select id="adm-lb-diff" aria-label="Filter by difficulty">
+                <option value="all"${lbFilter.difficulty === 'all' ? ' selected' : ''}>All difficulties</option>
+                <option value="easy"${lbFilter.difficulty === 'easy' ? ' selected' : ''}>Easy</option>
+                <option value="normal"${lbFilter.difficulty === 'normal' ? ' selected' : ''}>Normal</option>
+                <option value="hard"${lbFilter.difficulty === 'hard' ? ' selected' : ''}>Hard</option>
+              </select>
+              <select id="adm-lb-players" aria-label="Filter by player count">
+                <option value="all"${lbFilter.players === 'all' ? ' selected' : ''}>All sizes</option>
+                <option value="1"${lbFilter.players === '1' ? ' selected' : ''}>1 player</option>
+                <option value="2"${lbFilter.players === '2' ? ' selected' : ''}>2 players</option>
+                <option value="3"${lbFilter.players === '3' ? ' selected' : ''}>3 players</option>
+                <option value="4"${lbFilter.players === '4' ? ' selected' : ''}>4 players</option>
+              </select>
+              <select id="adm-lb-site" aria-label="Filter by site">
+                <option value="all"${lbFilter.site === 'all' ? ' selected' : ''}>All sites</option>
+                <option value="jezero"${lbFilter.site === 'jezero' ? ' selected' : ''}>Jezero</option>
+                <option value="gale"${lbFilter.site === 'gale' ? ' selected' : ''}>Gale</option>
+              </select>
+            </div>
+          </div>
+          ${d.entries.length ? `<table><thead><tr><th>#</th><th>ID</th><th>Site / Diff</th><th>Size</th><th>Score</th><th>Grade</th><th>Verified</th><th>Players</th><th>Action</th></tr></thead><tbody>
+          ${d.entries.map((m, idx) => `<tr>
+            <td class="muted">${idx + 1}</td>
             <td><code>${esc(m.id)}</code></td>
             <td>${esc(m.site)} / ${esc(m.difficulty)}</td>
+            <td><code>${m.playerCount || (m.players || []).length}P</code></td>
             <td><strong>${m.teamScore}</strong></td>
             <td>${esc(m.grade)}</td>
             <td>${m.verified ? '<span class="badge badge-ok">Verified</span>' : '<span class="badge badge-warn">Legacy</span>'}</td>
-            <td>${(m.players || []).map(p => `${esc(p.playerName)} (${p.score})`).join(', ')}</td>
+            <td>${(m.players || []).map(p => `${esc(p.playerName)} (${p.score})${p.stranded ? ' <span class="badge badge-err">Stranded</span>' : ''}`).join(', ')}</td>
             <td><button class="btn btn-danger btn-sm" data-del-m="${esc(m.id)}">Delete</button></td>
-          </tr>`).join('')}</tbody></table></div>`;
+          </tr>`).join('')}</tbody></table>` : '<p class="muted">No missions match these filters.</p>'}</div>`;
+        $('#adm-lb-diff').onchange = e => { lbFilter.difficulty = e.target.value; renderTab(); };
+        $('#adm-lb-players').onchange = e => { lbFilter.players = e.target.value; renderTab(); };
+        $('#adm-lb-site').onchange = e => { lbFilter.site = e.target.value; renderTab(); };
         $('#tab-leaderboard').querySelectorAll('[data-del-m]').forEach(b => {
           b.onclick = async () => { await api(srv, `/api/admin/leaderboard/${encodeURIComponent(b.dataset.delM)}`, { method: 'DELETE' }); showToast('Mission deleted'); renderTab(); };
         });

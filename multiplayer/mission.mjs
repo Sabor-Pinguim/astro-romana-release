@@ -8,6 +8,7 @@ export const SITES = ['jezero', 'gale'];
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
 export const SEATS = ['helena', 'lucas', 'oscar', 'maya'];
 export const STAR_POINTS = 25;
+export const STRANDED_TEAM_PENALTY = 0.25; // game-balance: -25% to remaining crew/bonuses per stranded astronaut; 0 if all humans stranded
 export const SCORE_MULTIPLIER = { easy: 0.75, normal: 1, hard: 1.5 };
 export const EXPERIMENT_ID = /^[HLOM]-[OS][1-6]$/;
 const CREW_BY_PREFIX = { H: 'helena', L: 'lucas', O: 'oscar', M: 'maya' };
@@ -149,12 +150,17 @@ export function computeMissionResult(mission, { roomCode, flightStability, fligh
     maya: Math.round(200 + scienceBonus * 4 + expPts('maya')),
   };
 
+  const humanSeats = peers.map(p => p.seat).filter(s => SEATS.includes(s));
+  const allHumansStranded = humanSeats.length > 0 && humanSeats.every(s => strandedSet.has(s));
+  const strandedFactor = allHumansStranded ? 0 : Math.max(0, 1 - strandedCount * STRANDED_TEAM_PENALTY);
+
   const seatPts = {};
-  for (const s of SEATS) seatPts[s] = strandedSet.has(s) ? 0 : rawScores[s];
+  for (const s of SEATS) seatPts[s] = strandedSet.has(s) ? 0 : Math.round(rawScores[s] * strandedFactor);
 
   const crewSum = seatPts.helena + seatPts.lucas + seatPts.oscar + seatPts.maya;
-  const total = Math.max(0, Math.round(crewSum + fScore * 2.5 + timeBonus));
-  const grade = total >= 1150 ? 'S+' : total >= 950 ? 'A' : total >= 740 ? 'B' : 'C';
+  const sharedBonus = Math.round((fScore * 2.5 + timeBonus) * strandedFactor);
+  const total = allHumansStranded ? 0 : Math.max(0, crewSum + sharedBonus);
+  const grade = allHumansStranded ? 'F' : (total >= 1150 && !strandedCount ? 'S+' : total >= 950 ? 'A' : total >= 740 ? 'B' : 'C');
   const teamScore = Math.round(total * mult);
 
   const tasksDone = mission.experiments.filter(id => (mission.results.get(id)?.stars || 0) > 0).length;
