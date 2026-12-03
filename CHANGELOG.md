@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.8] - 2026-12-03
+
+### Added
+- **Cockpit support minigames for Lucas, Oscar, and Maya (`web/cockpit-stations.js`, `web/flight.js`, `web/app.js`, `web/dev.js`, `web/styles.css`, `index.html`, `web/locales/{en,pt,es}.js`):** Whenever Helena flies a manual cockpit intervention, Lucas (`C-L1` · 3×3/4×4 power circuit routing with a physical 3D breaker cabinet + 3 red→green status LEDs on the right cabin bulkhead), Oscar (`C-O1` · 2D polar DSN antenna radar mirrored on his 3D seat monitor), and Maya (`C-M1` · 360° Whipple shield MMOD orientation mirrored on her 3D seat monitor) each play a seeded, 3-difficulty minigame with live 0–3★ rating, completion screen, cooperative `crew_assist` bonuses, and a new 3rd-monitor Crew Systems status display. All three are also listed in Dev Mode's Individual Minigames grid.
+- **Mars `"spin"` easter egg (`web/app.js`, `web/views.js`, `web/orbit.js`, `web/flight.js`, `assets/audio/spin.mp3`):** Hovering Mars and typing `spin` plays `assets/audio/spin.mp3` (with a brief fade-out) and continuously accelerates Mars, Phobos, Deimos (self-spin + orbits), and every rotating 3D element across the game.
+
 ## [1.15.7] - 2026-12-02
 
 ### Changed

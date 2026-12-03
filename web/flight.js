@@ -296,6 +296,156 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
     }
     const rightScreen = panelScreen(.5);
 
+    // Physical 3D electrical distribution box ("painel de luz") mounted on the upper console above Lucas's seat.
+    // Built with recessed industrial cabinet, corner bolts, hazard stripes, conduit cables, side bus LEDs,
+    // and raised physical 3D conductor switches (3x3 or 4x4) that rotate on click.
+    const lucasBoard = new THREE.Group();
+    const BOARD_W = 0.24, BOARD_H = 0.24;
+    const cabinetMat = new THREE.MeshLambertMaterial({ color: 0x262b38, flatShading: true });
+    const recessMat = new THREE.MeshLambertMaterial({ color: 0x0e1119, flatShading: true });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0x4b5568, flatShading: true });
+    const boltMat = new THREE.MeshLambertMaterial({ color: 0x9aa5b8, flatShading: true });
+    const hazardMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b, flatShading: true });
+    const hazardDarkMat = new THREE.MeshLambertMaterial({ color: 0x11071f, flatShading: true });
+    const cableMat = new THREE.MeshLambertMaterial({ color: 0x374151, flatShading: true });
+
+    // Outer steel enclosure + recessed interior bay
+    const boardChassis = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.056, BOARD_H + 0.064, 0.032), cabinetMat);
+    lucasBoard.add(boardChassis);
+    const boardRecess = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.012, BOARD_H + 0.012, 0.006), recessMat);
+    boardRecess.position.set(0, -0.006, 0.015);
+    lucasBoard.add(boardRecess);
+
+    // Side rails & bottom lip
+    const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.016, BOARD_H + 0.064, 0.040), trimMat);
+    leftRail.position.set(-(BOARD_W + 0.044) / 2, 0, 0.004);
+    const rightRail = new THREE.Mesh(new THREE.BoxGeometry(0.016, BOARD_H + 0.064, 0.040), trimMat);
+    rightRail.position.set((BOARD_W + 0.044) / 2, 0, 0.004);
+    const bottomLip = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.060, 0.016, 0.042), trimMat);
+    bottomLip.position.set(0, -(BOARD_H + 0.052) / 2, 0.005);
+    lucasBoard.add(leftRail, rightRail, bottomLip);
+
+    // Top industrial hazard header bar (alternating amber & dark stripes) + 3 status LEDs (LIFE / NAV / COMM)
+    const headerY = (BOARD_H + 0.034) / 2;
+    const headerBase = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W + 0.056, 0.022, 0.038), hazardDarkMat);
+    headerBase.position.set(0, headerY, 0.004);
+    lucasBoard.add(headerBase);
+    for (let i = 0; i < 6; i++) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.014, 0.040), hazardMat);
+      stripe.position.set(-0.105 + i * 0.042, headerY, 0.005);
+      lucasBoard.add(stripe);
+    }
+
+    // 3 physical indicator lamps on top of the cabinet (red when disconnected -> bright green when powered)
+    const lucasTopLedKeys = ['LIFE', 'NAV', 'COMM'];
+    const lucasTopLeds = {};
+    lucasTopLedKeys.forEach((key, idx) => {
+      const lx = -0.068 + idx * 0.068;
+      const ly = headerY + 0.020;
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.014, 8), trimMat);
+      bezel.rotation.x = Math.PI / 2;
+      bezel.position.set(lx, ly, 0.008);
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0xe04f26,
+        emissive: 0xe04f26,
+        emissiveIntensity: 1.0,
+        roughness: 0.25,
+        flatShading: true,
+      });
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.010, 8), ledMat);
+      bulb.rotation.x = Math.PI / 2;
+      bulb.position.set(lx, ly, 0.014);
+      lucasBoard.add(bezel, bulb);
+      lucasTopLeds[key] = ledMat;
+    });
+
+    // 4 hex corner bolts
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.008, 6), boltMat);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(sx * (BOARD_W / 2 + 0.018), sy * (BOARD_H / 2 + 0.018), 0.022);
+        lucasBoard.add(bolt);
+      }
+    }
+
+    // 3 power conduit pipes dropping from the bottom of the box into the console
+    for (const cx of [-0.075, 0, 0.075]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.055, 6), cableMat);
+      pipe.position.set(cx, -(BOARD_H / 2 + 0.052), -0.002);
+      lucasBoard.add(pipe);
+    }
+
+    // Hinged access door swung open to the right (so the cabinet clearly reads as a real open fuse/breaker box)
+    const openDoor = new THREE.Mesh(new THREE.BoxGeometry(0.010, BOARD_H + 0.048, 0.095), trimMat);
+    openDoor.position.set((BOARD_W + 0.056) / 2 + 0.024, 0, 0.052);
+    openDoor.rotation.y = 0.42;
+    lucasBoard.add(openDoor);
+
+    const boardTilesGroup = new THREE.Group();
+    boardTilesGroup.position.set(0, -0.006, 0.019);
+    lucasBoard.add(boardTilesGroup);
+    // Mount flush on the cabin's right interior bulkhead wall (past WING_R, tilted slightly upward toward Lucas's camera).
+    lucasBoard.rotation.order = 'YXZ';
+    lucasBoard.rotation.set(-0.08, -1.15, 0);
+    lucasBoard.position.set(1.02, 1.56, 0.50);
+    root.add(lucasBoard);
+
+    let lucasBoardSize = 0;
+    let lucasBoardCells = []; // [{ r, c, baseMat, arms: { n, e, s, w }, armMat, hubMat, hit }]
+    function buildLucasBoardCells(size) {
+      if (lucasBoardSize === size) return;
+      for (const cell of lucasBoardCells) {
+        const idx = interactiveMeshes.indexOf(cell.hit);
+        if (idx >= 0) interactiveMeshes.splice(idx, 1);
+      }
+      boardTilesGroup.clear();
+      lucasBoardCells = [];
+      lucasBoardSize = size;
+      const step = BOARD_W / size;
+      const tileW = step * 0.88;
+      const armLen = tileW * 0.48;
+      const armThick = tileW * 0.24;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const g = new THREE.Group();
+          const x = -BOARD_W / 2 + (c + 0.5) * step;
+          const y = BOARD_H / 2 - (r + 0.5) * step;
+          g.position.set(x, y, 0);
+          const baseMat = new THREE.MeshLambertMaterial({ color: 0x1a1f2b, flatShading: true });
+          const base = new THREE.Mesh(new THREE.BoxGeometry(tileW, tileW, 0.008), baseMat);
+          base.userData.onCockpitClick = () => {
+            const st = window.ASTRO_COCKPIT_STATIONS?.getLucasCircuitState?.();
+            st?.rotateAt?.(r, c);
+          };
+          interactiveMeshes.push(base);
+          g.add(base);
+
+          // Copper bus bars when unpowered → glowing cyan when energized
+          const armMat = new THREE.MeshStandardMaterial({ color: 0xb87333, emissive: 0x000000, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.35, flatShading: true });
+          const mkArm = (w, h, px, py) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.010), armMat);
+            m.position.set(px, py, 0.008);
+            g.add(m);
+            return m;
+          };
+          const arms = {
+            n: mkArm(armThick, armLen, 0, armLen / 2),
+            e: mkArm(armLen, armThick, armLen / 2, 0),
+            s: mkArm(armThick, armLen, 0, -armLen / 2),
+            w: mkArm(armLen, armThick, -armLen / 2, 0),
+          };
+          const hubMat = new THREE.MeshStandardMaterial({ color: 0xb87333, emissive: 0x000000, emissiveIntensity: 1.0, roughness: 0.3, metalness: 0.3, flatShading: true });
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(armThick * 0.78, armThick * 0.78, 0.014, 6), hubMat);
+          hub.rotation.x = Math.PI / 2;
+          hub.position.z = 0.009;
+          g.add(hub);
+          boardTilesGroup.add(g);
+          lucasBoardCells.push({ r, c, baseMat, arms, armMat, hubMat, hit: base });
+        }
+      }
+    }
+
     // 3D highlight border around the active monitor (0=left, 1=centre, 2=right)
     const monitorHighlights = [-0.5, 0, 0.5].map((u, idx) => {
       const group = new THREE.Group();
@@ -319,21 +469,64 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
       return group;
     });
 
-    function drawMissionScreen(f) {
+    function drawCrewSystemsScreen(f, now = 0) {
       const { ctx, canvas, texture } = rightScreen, w = canvas.width, h = canvas.height;
-      ctx.fillStyle = '#071423'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#8da9bd';
-      for (let i = 0; i < 32; i++) ctx.fillRect((i * 137 + 23) % w, (i * 83 + 17) % h, 2, 2);
-      ctx.fillStyle = '#b8d9e9'; ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(window.ASTRO_I18N?.t(f.docked ? 'cockpit.screens.hardDock' : 'cockpit.screens.dockingCamera') ?? '', 18, 30);
-      const g = f.docking, x = 256 + (g?.value[1] || 0) * 100, y = 177 - (g?.value[0] || 0) * 70;
-      ctx.strokeStyle = '#8ac5d0'; ctx.lineWidth = 5; ctx.strokeRect(190, 105, 132, 144);
-      ctx.beginPath(); ctx.moveTo(30, 177); ctx.lineTo(190, 177); ctx.moveTo(322, 177); ctx.lineTo(482, 177); ctx.stroke();
-      ctx.fillStyle = '#dce6e5'; ctx.beginPath(); ctx.moveTo(x, y - 35); ctx.lineTo(x + 26, y + 25); ctx.lineTo(x - 26, y + 25); ctx.closePath(); ctx.fill();
+      const T = window.ASTRO_I18N?.t || (k => k);
+      ctx.fillStyle = '#071423';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 0, w, 6);
+      ctx.fillStyle = '#fce8a6';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(T('cockpit.screens.crewSystems').toUpperCase(), 18, 36);
+
+      const doneMap = f?.stationDone || {};
+      const blink = Math.sin(now * 0.009) > 0;
+      const rows = [
+        { id: 'lucas', code: 'PWR', name: 'LUCAS', color: '#F59E0B' },
+        { id: 'oscar', code: 'DSN', name: 'OSCAR', color: '#9B5DE5' },
+        { id: 'maya',  code: 'MMOD', name: 'MAYA',  color: '#7EDAC2' },
+      ];
+      rows.forEach((row, idx) => {
+        const y = 62 + idx * 92;
+        const res = doneMap[row.id];
+        const ok = Boolean(res && res.stars > 0);
+        const fail = Boolean(res && res.stars === 0);
+
+        ctx.fillStyle = ok ? '#0e2924' : '#121b2e';
+        ctx.fillRect(16, y, w - 32, 76);
+        ctx.fillStyle = ok ? '#22c55e' : row.color;
+        ctx.fillRect(16, y, 6, 76);
+
+        // Status indicator light (red/amber while active -> bright green when completed)
+        const lx = 58, ly = y + 38;
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.arc(lx, ly, 21, 0, Math.PI * 2); ctx.fill();
+        const lightCol = ok ? '#22c55e' : fail ? '#ef4444' : (blink ? '#f59e0b' : '#78350f');
+        ctx.fillStyle = lightCol;
+        ctx.beginPath(); ctx.arc(lx, ly, 15, 0, Math.PI * 2); ctx.fill();
+        if (ok) {
+          ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(lx, ly, 21, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        ctx.fillStyle = '#e8f4fb';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText(`${row.code} · ${row.name}`, 96, y + 34);
+        ctx.fillStyle = ok ? '#7edac2' : fail ? '#f87171' : '#94a3b8';
+        ctx.font = 'bold 17px sans-serif';
+        const statusTxt = ok
+          ? `OK · ${'★'.repeat(res.stars)}${'☆'.repeat(3 - res.stars)}`
+          : fail
+            ? 'WARN · ☆☆☆'
+            : T('cockpit.screens.standby').toUpperCase();
+        ctx.fillText(statusTxt, 96, y + 60);
+      });
       texture.needsUpdate = true;
     }
     centreScreen.visible = true;
-    drawMissionScreen({ docked: false, docking: null });
+    drawCrewSystemsScreen({ stationDone: {} }, 0);
 
     // Four reclined seats, two over two (Orion layout): Helena and Lucas under the panel, Oscar and Maya below with a
     // display on the back of the seat above. Each seat has its camera (Camera_Seat_n, aimed at that seat's screens). In
@@ -575,6 +768,10 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
       const tm = reducedMotion ? 0 : now / 1000, prog = Math.max(0, Math.min(1, (f?.progress || 0) / 100));
       for (const s of lowerScreens) {
         const { ctx, canvas, texture } = s, W = canvas.width, H = canvas.height;
+        if (window.ASTRO_COCKPIT_STATIONS?.drawToMonitor?.(s.id, ctx, W, H)) {
+          texture.needsUpdate = true;
+          continue;
+        }
         const me = crewInfo.find(p => p.id === s.id), accent = me?.color || CREW_COLORS[s.id];
         ctx.fillStyle = '#061220'; ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = accent; ctx.fillRect(0, 0, W, 6);
@@ -661,6 +858,7 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
 
     // Tag clickable & draggable 3D cockpit meshes (monitors, navball, sticks, levers, switches)
     const interactiveMeshes = [];
+    buildLucasBoardCells(4);
     const tagPivot = (obj, actionFn, role = null) => {
       if (!obj) return;
       obj.traverse(ch => {
@@ -938,12 +1136,72 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
           const d = f.step === 1 || orbitalManual(f) ? f.portDock : { x: 0.45, y: -0.3, z: 5 };
           dockingCamera.position.set(d.x, d.y, d.z); dockingCamera.lookAt(d.x, d.y, 0);
           cabinReticleMat.color.setHex(Math.hypot(d.x, d.y) < .18 ? 0x7edac2 : 0xf59e0b);
-          hatch.rotation.z += reducedMotion ? 0 : dt * .18;
+          const spinMult = window.ASTRO_SPIN?.factor(now) ?? 1;
+          hatch.rotation.z += reducedMotion ? 0 : dt * .18 * spinMult;
           cabinCollar.rotation.z = reducedMotion ? 0 : hatch.rotation.z * .35;
           renderer.setRenderTarget(dockingTarget); renderer.render(dockingScene, dockingCamera); renderer.setRenderTarget(null);
         }
         centreMaterial.map = dockingTarget.texture;
-        if (f.step === 2 && !orbitalManual(f)) drawMissionScreen(f);
+        drawCrewSystemsScreen(f, now);
+        // Sync Lucas's physical 3D electrical circuit board with the live minigame (or nominal idle state).
+        const cst = window.ASTRO_COCKPIT_STATIONS?.getLucasCircuitState?.();
+        const ledBlink = Math.sin(now * 0.011) > 0;
+        if (cst) {
+          buildLucasBoardCells(cst.cols);
+          for (const key of lucasTopLedKeys) {
+            const lm = lucasTopLeds[key];
+            if (!lm) continue;
+            const tg = cst.targets.find(x => x.code === key);
+            const on = tg ? Boolean(cst.powered[tg.r]?.[tg.c]) : cst.targets.every(x => cst.powered[x.r]?.[x.c]);
+            const col = on ? 0x22c55e : 0xef4444;
+            lm.color.setHex(col);
+            lm.emissive.setHex(col);
+            lm.emissiveIntensity = on ? 1.15 : (ledBlink ? 1.25 : 0.35);
+          }
+          for (const cell of lucasBoardCells) {
+            const m = cst.grid[cell.r]?.[cell.c] ?? 0;
+            const on = Boolean(cst.powered[cell.r]?.[cell.c]);
+            const isSrc = cell.r === cst.source.r && cell.c === cst.source.c;
+            const isTg = cst.targets.some(tg => tg.r === cell.r && tg.c === cell.c);
+            cell.arms.n.visible = Boolean(m & 1);
+            cell.arms.e.visible = Boolean(m & 2);
+            cell.arms.s.visible = Boolean(m & 4);
+            cell.arms.w.visible = Boolean(m & 8);
+            cell.baseMat.color.setHex(on ? 0x162e33 : 0x1a1f2b);
+            const armCol = on ? 0x7edac2 : 0xb87333;
+            cell.armMat.color.setHex(armCol);
+            cell.armMat.emissive.setHex(on ? 0x7edac2 : 0x000000);
+            cell.armMat.emissiveIntensity = on ? 0.95 : 0;
+            const hubCol = isSrc ? 0xf59e0b : isTg ? (on ? 0x7edac2 : 0xe04f26) : armCol;
+            cell.hubMat.color.setHex(hubCol);
+            cell.hubMat.emissive.setHex(isSrc || isTg || on ? hubCol : 0x000000);
+            cell.hubMat.emissiveIntensity = isSrc || isTg ? 1.0 : on ? 0.75 : 0;
+          }
+        } else {
+          const fault = Boolean(f.breakers?.some(Boolean));
+          for (const key of lucasTopLedKeys) {
+            const lm = lucasTopLeds[key];
+            if (!lm) continue;
+            const col = fault ? 0xef4444 : 0x22c55e;
+            lm.color.setHex(col);
+            lm.emissive.setHex(col);
+            lm.emissiveIntensity = fault ? (ledBlink ? 1.2 : 0.3) : 0.7;
+          }
+          for (const cell of lucasBoardCells) {
+            cell.arms.n.visible = cell.r > 0;
+            cell.arms.s.visible = cell.r < lucasBoardSize - 1;
+            cell.arms.e.visible = cell.c < lucasBoardSize - 1;
+            cell.arms.w.visible = cell.c > 0;
+            const col = fault ? 0xe04f26 : 0x7edac2;
+            cell.baseMat.color.setHex(0x12091e);
+            cell.armMat.color.setHex(col);
+            cell.armMat.emissive.setHex(col);
+            cell.armMat.emissiveIntensity = fault ? (Math.sin(now * 0.012) > 0 ? 0.9 : 0.15) : 0.25;
+            cell.hubMat.color.setHex(col);
+            cell.hubMat.emissive.setHex(col);
+            cell.hubMat.emissiveIntensity = 0.35;
+          }
+        }
         // Animate cockpit controls from live flight state
         if (throttlePivot) {
           throttlePivot.rotation.x = THREE.MathUtils.lerp(throttlePivot.rotation.x, throttleBaseRot - (f.throttle || 0) * 0.65, 0.14);
@@ -985,8 +1243,9 @@ const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironm
         marsPlanet.scale.setScalar(marsScale);
         marsPlanet.position.set(4.5 - prog * 3.8, 4.2 - prog * 3.1, -26 + prog * 9);
         if (!reducedMotion) {
-          marsPlanet.rotation.y += dt * 0.08;
-          stars.rotation.x += dt * (0.01 + (f.throttle || 0) * 0.03);
+          const spinMult = window.ASTRO_SPIN?.factor(now) ?? 1;
+          marsPlanet.rotation.y += dt * 0.08 * spinMult;
+          stars.rotation.x += dt * (0.01 + (f.throttle || 0) * 0.03) * spinMult;
         }
 
         // Master alarm & sparks
