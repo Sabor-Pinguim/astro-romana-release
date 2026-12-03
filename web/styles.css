@@ -434,6 +434,13 @@
     .site-thumb[aria-pressed="true"] .thumb-name::after{content:"";width:7px;height:7px;background:var(--bg-void);clip-path:var(--diamond)}
     .site-thumb:is([aria-pressed="true"],:focus-visible)::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--solar-amber);clip-path:polygon(evenodd,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px,10px 0,11px 3px,3px 11px,3px calc(100% - 3px),calc(100% - 11px) calc(100% - 3px),calc(100% - 3px) calc(100% - 11px),calc(100% - 3px) 3px,11px 3px)}
     .crew-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .crew-bio-card{margin-top:10px;padding:12px 14px 12px 16px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(155deg,color-mix(in srgb,var(--crew) 14%,var(--f2)) 0 34%,var(--f1) 34%);box-shadow:inset 3px 0 0 var(--crew);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+    .crew-bio-card:empty{display:none}
+    .crew-bio-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+    .crew-bio-role{font:700 .66rem/1.2 var(--heading);letter-spacing:.12em;text-transform:uppercase;color:var(--crew)}
+    .crew-bio-perk-tag{padding:3px 8px;font:700 .58rem/1 var(--heading);letter-spacing:.1em;text-transform:uppercase;color:var(--bg-void);background:var(--solar-amber);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+    .crew-bio-quote{margin:0;font-size:.86rem;font-style:italic;line-height:1.35;color:var(--starlight-cream)}
+    .crew-bio-perk{margin:0;font-size:.78rem;line-height:1.35;color:var(--muted)}
     /* Multiplayer room (web/net.js): create or join under the crew, then the code and the invite link. */
     .room-panel{display:flex;flex-direction:column;gap:.55rem;margin-top:10px;padding:.7rem .8rem;background:var(--f1);clip-path:var(--chamfer)}
     @media (min-width:1101px){
@@ -495,11 +502,11 @@
     .detail-view>canvas{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%}
     #lobby-step-crew .detail-view>canvas{translate:16% 0}
     #lobby-step-crew .detail-view::after{left:66%}
-    .detail-specialties{position:absolute;top:12px;left:12px;z-index:3;display:flex;flex-direction:column;gap:7px}
-    .detail-specialty{display:flex;align-items:center;gap:8px;color:var(--starlight-cream);font:700 .69rem/1.15 var(--heading);text-transform:uppercase;letter-spacing:.03em}
-    .detail-specialty-name{max-width:135px;padding:4px 6px;background:#11071fd9}
-    .detail-specialties .specialty-icon{width:48px;height:42px;flex:none}
-    .detail-specialties .specialty-icon svg{width:25px;height:25px}
+    .detail-specialties{position:absolute;top:12px;left:12px;z-index:3;display:flex;flex-direction:column;gap:7px;max-width:52%}
+    .detail-specialty{display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;color:var(--starlight-cream);font:700 .8rem/1.2 var(--heading);text-transform:uppercase;letter-spacing:.06em;background:linear-gradient(135deg,color-mix(in srgb,var(--crew) 18%,#160d29e8) 0 42%,#11071fe8 42%);box-shadow:inset 3px 0 0 var(--crew);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
+    .detail-specialty-name{min-width:0}
+    .detail-specialties .specialty-icon{width:26px;height:26px;flex:none;background:transparent;color:var(--crew);clip-path:none}
+    .detail-specialties .specialty-icon svg{width:20px;height:20px}
     .detail-site{position:absolute;inset:0;z-index:2} /* above the avatar canvas (z-index 1) */
     .detail-site svg{display:block;width:100%;height:100%}
     .detail-seat-action{position:absolute;left:12px;bottom:12px;z-index:4;width:min(44%,190px)}

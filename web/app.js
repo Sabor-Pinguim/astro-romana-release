@@ -964,6 +964,11 @@
     if(r.habitatId){payload+=take(spec(r.habitatId));r.habitat.forEach(id=>{payload+=take(spec(id));});}
     payload+=take(spec('crew-cabin'));r.cabin.forEach(id=>{payload+=take(spec(id));});
     // What descends to Mars: the cabin and its modules (the mini-habitat and the stages stay in orbit).
+      const bio=$('#crew-bio-card');
+      if(bio){
+        bio.style.setProperty('--crew',p.color);
+        bio.innerHTML=`<div class="crew-bio-head"><span class="crew-bio-role">${esc(p.role)}</span><span class="crew-bio-perk-tag">${esc(p.perk)}</span></div><p class="crew-bio-quote">“${esc(p.quote)}”</p><p class="crew-bio-perk">${esc(p.perkText)}</p>`;
+      }
     const landingKg=(spec('crew-cabin').massDryKg||0)+r.cabin.reduce((a,id)=>a+(spec(id).massDryKg||0),0),landingMax=LANDING_MAX();
     // Upper stages that cannot fire ride along as dead weight. Besides an incomplete stage or a propellant mismatch, that
     // includes a stage too weak to climb: vacuum thrust-to-weight at its ignition below minUpperStageTwr. Dead weight
