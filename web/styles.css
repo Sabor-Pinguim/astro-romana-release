@@ -1125,6 +1125,14 @@
     #relay-send.is-ready{--a:var(--safe);--b:#4fb89e;--fg:var(--bg-void)}
 
     /* M-S1 Biosignature hunter */
+    #board-confirm-dialog{width:min(540px,calc(100vw - 24px));margin:auto}
+    .board-confirm-content{display:grid;justify-items:center;gap:14px;padding:30px clamp(20px,4vw,36px);text-align:center}
+    .board-confirm-content h3{max-width:22ch;margin:0;line-height:1.12;text-wrap:balance}
+    .board-confirm-content p{max-width:48ch;margin:0;line-height:1.5;text-wrap:pretty}
+    .board-confirm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin-top:8px}
+    .board-confirm-actions .button{width:100%;min-height:48px;padding:.75rem 1rem;line-height:1.2;text-align:center;white-space:normal}
+    .board-confirm-actions .button.quiet{background:var(--f3);color:var(--starlight-cream)}
+    @media(max-width:480px){.board-confirm-content{padding:24px 18px}.board-confirm-actions{grid-template-columns:1fr}.board-confirm-actions .button{min-height:44px}}
     .bio-hint{font-size:.78rem;color:var(--starlight-cream)}
     .bio-hint strong{color:var(--solar-amber)}
     .bio-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}

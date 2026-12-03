@@ -619,10 +619,10 @@
       <div class="surface-crew" id="surface-crew" aria-label="Crew member you control" data-i18n-aria="a11y.crewYouControl"></div>
       <div class="surface-actions"><button class="button quiet" id="surface-emote" type="button" aria-haspopup="true" data-i18n="surface.emotesBtn">Emotes · Q</button><button class="button quiet" id="surface-camera" type="button" data-i18n="surface.cameraBtn">Camera · V</button><button class="button primary" id="surface-board" type="button" data-i18n-html="surface.boardBtn">Board &amp; depart ↗</button></div>
       <dialog id="board-confirm-dialog" class="minigame-dialog" aria-labelledby="board-confirm-title">
-        <div class="slab" style="max-width:400px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <div class="slab board-confirm-content">
           <h3 id="board-confirm-title" data-i18n="surface.boardConfirmTitle">End EVA and depart Mars?</h3>
           <p class="muted" data-i18n="surface.boardConfirmBody">Any unfinished surface experiments will be left behind. Are you sure you want to board and depart?</p>
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px">
+          <div class="board-confirm-actions">
             <button class="button quiet" id="board-confirm-cancel" type="button" data-i18n="surface.boardConfirmCancel">Stay on Mars</button>
             <button class="button primary" id="board-confirm-ok" type="button" data-i18n-html="surface.boardBtn">Board &amp; depart ↗</button>
           </div>

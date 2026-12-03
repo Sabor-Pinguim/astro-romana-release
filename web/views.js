@@ -2329,7 +2329,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     scene.add(lander);
     const w = { renderer, scene, camera, sky, skyGeo, skyDirs, skyYF, skyTmpColor: new THREE.Color(),
       hemi, sun, stars, starMat, sunMesh, sunHalo,
-      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, skirt, lander,
+      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, landerBeacon, skirt, lander,
       sunDir: new THREE.Vector3(0, 1, 0), phobosDir: new THREE.Vector3(0, 1, 0), deimosDir: new THREE.Vector3(0, 1, 0),
       lastSkyState: null, rSun: 853, rPhobos: 838, rDeimos: 847, rStars: 856,
       baseDpr, curDpr: baseDpr, drsAvg: 1 / 60, drsClock: 0,
@@ -2411,6 +2411,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     plume.visible = false;
     g.add(plume);
+    // game-balance: a 60 m navigation beam marks the lander during EVA, matching experiment markers.
+    const landerBeacon = new THREE.Group();
+    for (const [radius, color, opacity] of [[.32, 0x65e8e0, .24], [.22, 0xb18cff, .27], [.11, 0xff81cb, .3]]) {
+      const layer = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 60, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending,
+          depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      layer.position.y = 34;
+      landerBeacon.add(layer);
+    }
+    lander.add(landerBeacon);
     const engineLight = new THREE.PointLight(0xf59e0b, 0, 28, 1.6);
     engineLight.position.set(0, .1, 0);
     engineLight.visible = false;
@@ -3151,8 +3161,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (s.crew === 'lucas' && !buffs.lucas) return { kind: 'lucas_mod', target: mate.id, name: mateName };
     return null;
   }
-  function interact() {
-    if (!world || !s.ready) return;
+  let openingExperiment = false;
+  async function interact() {
+    if (!world || !s.ready || openingExperiment || dlg.open) return;
     const b = nearBlock();
     const ownOpenBlock = b && !isDone(b.userData.exp.id) && b.userData.exp.crew === s.crew;
     if (!ownOpenBlock) {
@@ -3172,10 +3183,22 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const run = sim()?.surf.run;
     if (!run || !window.ASTRO_RUN) return;
     const owner = ui.crew.find(c => c.id === e.crew);
-    if (document.pointerLockElement) document.exitPointerLock();
+    openingExperiment = true;
+    if (document.pointerLockElement) {
+      const unlocked = new Promise(resolve => {
+        const done = () => { clearTimeout(timer); document.removeEventListener('pointerlockchange', done); resolve(); };
+        document.addEventListener('pointerlockchange', done);
+        const timer = setTimeout(done, 500);
+      });
+      document.exitPointerLock();
+      await unlocked;
+    }
     s.keys.clear();
-    if (window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.startExperiment?.({ expId: e.id });
-    window.ASTRO_RUN.playInDialog({ run, id: e.id, crewName: owner.name, onFinish: result => finishExperiment(e.id, result) });
+    try {
+      if (!isActive('surface') || !s.ready || s.crew !== e.crew || isDone(e.id)) return;
+      const controller = window.ASTRO_RUN.playInDialog({ run, id: e.id, crewName: owner.name, onFinish: result => finishExperiment(e.id, result) });
+      if (controller && dlg.open && window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.startExperiment?.({ expId: e.id });
+    } finally { openingExperiment = false; }
   }
   $s('minigame-close').addEventListener('click', () => dlg.close());
   function markDone(b) { b.userData.done = true; b.userData.beam.visible = false; b.userData.gem.material.color.set(0x7edac2); b.userData.tag.classList.add('done'); }
@@ -3653,6 +3676,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     tmpV: new THREE.Vector3(),
   };
 
+    if (!reduce) {
+      world.landerBeacon.rotation.y = now / 3500;
+      world.landerBeacon.children.forEach((layer, i) => {
+        layer.material.opacity = .23 + .06 * Math.sin(now / 650 + i * 2);
+      });
+    }
   function updateSky() {
     const api = window.ASTRO_MARS_SKY;
     if (!api || !world) return;

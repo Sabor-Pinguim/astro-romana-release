@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.16.1] - 2026-12-03
+- Center the EVA departure confirmation and stack its actions on narrow screens.
+- Wait for pointer lock to release before opening an EVA experiment and notify the room only after the dialog opens. Cover Lucas's EVA dialogs in the mission smoke test.
+- Add a navigation beacon above the lander during EVA.
+
 ## [1.16.0] - 2026-12-03
 
 ### Added

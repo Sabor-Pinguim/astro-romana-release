@@ -368,3 +368,29 @@ main().catch(err => {
   console.error(err);
   process.exit(1);
 });
+    // Opening an EVA minigame must keep its modal visible after the E key is released.
+    await click('[data-crew="lucas"]');
+    await waitFor(`window.ASTRO_SURFACE.state.crew === 'lucas' && !!window.ASTRO_SURFACE.world()?.avatar`, 'Lucas on the surface');
+    await delay(300);
+    await cdp.send('Runtime.evaluate', {
+      expression: `document.querySelector('#surface-view canvas')?.requestPointerLock()`, userGesture: true,
+    }, sessionId);
+    await waitFor(`!!document.pointerLockElement`, 'surface pointer lock', 3000);
+    const lucasTasks = await cdp.send('Runtime.evaluate', {
+      expression: `window.ASTRO_SIM.surf.tasks.filter(item => item.crew === 'lucas').map(item => item.id)`, returnByValue: true,
+    }, sessionId);
+    for (const id of lucasTasks.result?.value || []) {
+      await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_SURFACE.goTo(${JSON.stringify(id)})` }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
+      await delay(800);
+      const eva = await cdp.send('Runtime.evaluate', {
+        expression: `({ open: document.getElementById('minigame-dialog').open,
+          playing: window.ASTRO_RUN.playing, stage: document.getElementById('minigame-stage')?.childElementCount })`, returnByValue: true,
+      }, sessionId);
+      if (!eva.result?.value?.open || eva.result.value.playing !== id || !eva.result.value.stage) {
+        errors.push(`Lucas EVA modal closed or failed to mount: ${JSON.stringify({ task: id, state: eva.result?.value })}`);
+      }
+      await cdp.send('Runtime.evaluate', { expression: `document.getElementById('minigame-dialog').close()` }, sessionId);
+      await delay(100);
+    }
