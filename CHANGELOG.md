@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.7] - 2026-12-02
+
+### Changed
+- **Retroactive stranded score migration (`multiplayer/db.mjs`, `multiplayer/test/mission.test.mjs` — room server `1.1.4`):** Added a one-time idempotent SQLite migration (`PRAGMA user_version = 1`) that recalculates previously recorded missions with stranded astronauts using the −25% team penalty (or `0` / `F` when all human players were stranded), without deleting entries or affecting clean missions.
+
 ## [1.15.6] - 2026-12-02
 
 ### Added

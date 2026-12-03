@@ -93,6 +93,54 @@ export function openDatabase(dbPath = ':memory:') {
     if (!columns.has(name)) db.exec(`ALTER TABLE missions ADD COLUMN ${name} ${type}`);
   }
 
+  // One-time data migration (user_version 0 → 1): apply the stranded team penalty (-25% per stranded astronaut,
+  // or 0 / F when all human players were stranded) retroactively to missions recorded before room server 1.1.3.
+  const userVersion = db.prepare('PRAGMA user_version').get().user_version;
+  if (userVersion < 1) {
+    const DIFF_MULT = { easy: 0.75, normal: 1, hard: 1.5 };
+    const STRANDED_PENALTY = 0.25;
+    const allMissions = db.prepare('SELECT id, difficulty, team_score, stranded_cnt, score_mult FROM missions').all();
+    const selPlayers = db.prepare('SELECT id, score, stranded FROM mission_players WHERE mission_id = ?');
+    const updMission = db.prepare('UPDATE missions SET team_score = ?, grade = ?, stranded_cnt = ? WHERE id = ?');
+    const updPlayer = db.prepare('UPDATE mission_players SET score = ?, grade = ?, stranded = ? WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      for (const m of allMissions) {
+        const players = selPlayers.all(m.id);
+        const strandedPlayers = players.filter(p => p.stranded || p.score === 0);
+        const effectiveStranded = Math.max(m.stranded_cnt || 0, strandedPlayers.length);
+        if (effectiveStranded <= 0) continue;
+        const allHumansStranded = players.length > 0 && strandedPlayers.length === players.length;
+        if (allHumansStranded) {
+          updMission.run(0, 'F', effectiveStranded, m.id);
+          for (const p of players) updPlayer.run(0, 'F', 1, p.id);
+          continue;
+        }
+        const factor = Math.max(0, 1 - effectiveStranded * STRANDED_PENALTY);
+        const mult = m.score_mult || DIFF_MULT[m.difficulty] || 1;
+        const newTeamScore = Math.round(m.team_score * factor);
+        const rawTotal = newTeamScore / mult;
+        const newGrade = rawTotal >= 950 ? 'A' : rawTotal >= 740 ? 'B' : 'C';
+        updMission.run(newTeamScore, newGrade, effectiveStranded, m.id);
+        for (const p of players) {
+          if (p.stranded || p.score === 0) {
+            updPlayer.run(0, 'F', 1, p.id);
+          } else {
+            const newScore = Math.round(p.score * factor);
+            const rawP = newScore / mult;
+            const pGrade = rawP >= 360 ? 'S+' : rawP >= 310 ? 'A' : rawP >= 240 ? 'B' : 'C';
+            updPlayer.run(newScore, pGrade, 0, p.id);
+          }
+        }
+      }
+      db.exec('PRAGMA user_version = 1');
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* no transaction left */ }
+      throw err;
+    }
+  }
+
   const insertMission = db.prepare('INSERT OR IGNORE INTO missions (id, room_code, mode, site, difficulty, grade, team_score, tasks_done, tasks_total, stranded_cnt, player_count, created_at, experiments, run_seed, score_mult, verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const insertPlayer = db.prepare('INSERT INTO mission_players (mission_id, player_name, seat, score, grade, stranded) VALUES (?, ?, ?, ?, ?, ?)');
   const playersOf = db.prepare('SELECT player_name AS playerName, seat, score, grade, stranded FROM mission_players WHERE mission_id = ? ORDER BY score DESC, id ASC');
