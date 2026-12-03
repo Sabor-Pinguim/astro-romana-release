@@ -1081,7 +1081,7 @@
   $('#hint-dialog-action')?.addEventListener('click', () => {
     const act = activeHintAction;
     $('#hint-dialog')?.close();
-    if (act?.key) openPlannerParts(act.key, act.tab);
+    if (act?.key) openPlannerParts(act.key, act.tab, act.focusSelector, act.highlightSelector);
   });
   $('#hint-dialog')?.addEventListener('click', e => {
     if (e.target === e.currentTarget) e.currentTarget.close();
@@ -1096,7 +1096,8 @@
   function setAlert(id, show, message, hint, action) {
     const el = $(id);
     if (!el) return;
-    const hintsOn = (window.ASTRO_SETTINGS?.get?.().hints ?? true) && !!hint;
+    const direct = Boolean(action?.direct && action?.key);
+    const hintsOn = direct || ((window.ASTRO_SETTINGS?.get?.().hints ?? true) && !!hint);
     el.classList.toggle('show', !!show);
     el.classList.toggle('has-hint', !!show && hintsOn);
     el.onclick = null;
@@ -1106,12 +1107,15 @@
     msg.textContent = message;
     const nodes = [msg];
     if (hintsOn) {
+      const trigger = () => (direct
+        ? openPlannerParts(action.key, action.tab, action.focusSelector, action.highlightSelector)
+        : openHintDialog(message, hint, action));
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'alert-hint-go';
-      btn.textContent = `${t('planner.hints.label')} ↗`;
-      btn.addEventListener('click', e => { e.stopPropagation(); openHintDialog(message, hint, action); });
-      el.onclick = () => openHintDialog(message, hint, action);
+      btn.textContent = direct ? `${action.label} ↗` : `${t('planner.hints.label')} ↗`;
+      btn.addEventListener('click', e => { e.stopPropagation(); trigger(); });
+      el.onclick = trigger;
       nodes.push(btn);
     }
     el.replaceChildren(...nodes);
@@ -1169,7 +1173,14 @@
     setAlert('#power-alert',showAlerts&&m.gen<m.draw,
       t('planner.alerts.powerDeficit'),
       t('planner.hints.powerDeficit',{watts:number(m.draw-m.gen)}),
-      {key:'habitat',tab:'engineering',label:t('planner.hints.goPower')}
+      {
+        key:'habitat',
+        tab:'engineering',
+        label:t('planner.hints.goPower'),
+        direct:true,
+        focusSelector:'[data-part="power-rosa-solar"]',
+        highlightSelector:'[data-part="power-rosa-solar"], [data-part="power-mmrtg-kilopower"]',
+      }
     );
     $('#budget-remaining').textContent=money(m.budget-m.cost);$('#budget-readout').classList.toggle('negative',m.cost>m.budget);
     const alertCount=$$('#planner .telemetry-alerts .alert.show').length;
@@ -1219,21 +1230,23 @@
       return `<span class="rocket-mini-module" data-type="${type}" data-mini-module="${key}" aria-hidden="true"${key===cur?' data-current':''}></span>`;
     }).join('');
     const overlay=$('#stack-overlay');
-    const used=moduleCount(r),room=used<MAX_ROCKET_MODULES;
+    const used=moduleCount(r),room=used<MAX_ROCKET_MODULES,hardStages=state.difficulty==='hard';
     const capacity=esc(t('planner.assembly.moduleCount',{used,max:MAX_ROCKET_MODULES}));
     overlay.innerHTML=keys.map((key,index)=>{
       const [title,sub]=moduleLabel(key,m);
       const type=sectionForModule(key);
-      const accessible=visitedAssembly.has(type);
+      const stageLocked=key.startsWith('stage-')&&!hardStages;
+      const accessible=visitedAssembly.has(type)&&!stageLocked;
       const selected=key===cur;
-      const removable=key.startsWith('stage-') || key.startsWith('habitat-');
+      const removable=key.startsWith('habitat-') || (key.startsWith('stage-')&&hardStages);
+      const showAdd=index<keys.length-1 && (type!=='booster' || hardStages);
       const removeLabel=esc(t('planner.removeTitle',{title}));
       const addLabel=esc(type==='booster'?t('planner.addStageAria',{pos:index+2}):t('planner.assembly.addModule'));
       return `<div class="stage-node ${index%2?'right':'left'}" data-module="${key}" data-type="${type}">
         <button class="rocket-stage ${selected?'selected':''}${accessible?'':' is-locked'}" type="button" data-select="${key}" ${accessible?'':'aria-disabled="true"'} aria-pressed="${selected}"><strong>${title}</strong><small>${sub}</small></button>
         ${removable?`<button class="remove-stage" type="button" data-remove-module="${key}" title="${removeLabel}" aria-label="${removeLabel}">&#215;</button>`:''}
       </div>
-      ${index<keys.length-1?`<button type="button" class="add-stage" data-insert="${index}" data-type="${type}" title="${room?addLabel:capacity}" aria-label="${addLabel}" ${room?'':'disabled'}>+</button>`:''}`;
+      ${showAdd?`<button type="button" class="add-stage" data-insert="${index}" data-type="${type}" title="${room?addLabel:capacity}" aria-label="${addLabel}" ${room?'':'disabled'}>+</button>`:''}`;
     }).join('');
     $$('#stack-overlay [data-insert]').forEach(button=>button.addEventListener('click',()=>{
       const index=Number(button.dataset.insert);
@@ -1441,11 +1454,13 @@
     };
     const controls=$('#assembly-module-controls');
     if(propulsion){
-      const items=['booster',...rocket.stages.map((_,index)=>`stage-${index}`)].map(key=>({key,title:stageName(key)}));
-      controls.innerHTML=renderModuleSelector({
-        label:t('planner.assembly.propulsionStages'),items,activeKey:moduleKey(sel),attr:'propulsion-stage',
-        addAction:'addStage',addLabel:t('planner.assembly.addStage'),canAdd:room,
-      });
+      if(state.difficulty==='hard'){
+        const items=['booster',...rocket.stages.map((_,index)=>`stage-${index}`)].map(key=>({key,title:stageName(key)}));
+        controls.innerHTML=renderModuleSelector({
+          label:t('planner.assembly.propulsionStages'),items,activeKey:moduleKey(sel),attr:'propulsion-stage',
+          addAction:'addStage',addLabel:t('planner.assembly.addStage'),canAdd:room,
+        });
+      }else controls.innerHTML='';
     }else if(sel.kind==='habitat'){
       const items=Array.from({length:rocket.missionModules},(_,index)=>({
         key:index===0?'habitat':`habitat-${index}`,
@@ -1504,7 +1519,26 @@
   let lockedHintShown=false;
   const sectionForModule=key=>key.startsWith('stage-')?'booster':key.startsWith('habitat')?'habitat':key;
   const assemblySection=()=>sectionForModule(moduleKey(state.sel));
+  let lockedStageClicks = 0, lockedStageTimer = 0, coupledFlashTimer = 0;
+  function flashCoupledBooster() {
+    const boosterBtn = $('#stack-overlay [data-select="booster"]');
+    if (!boosterBtn) return;
+    clearTimeout(coupledFlashTimer);
+    boosterBtn.classList.remove('is-coupled-flash');
+    void boosterBtn.offsetWidth;
+    boosterBtn.classList.add('is-coupled-flash');
+    coupledFlashTimer = setTimeout(() => boosterBtn.classList.remove('is-coupled-flash'), 2150);
+  }
   function inspectModule(key,tab){
+    if(key.startsWith('stage-')&&state.difficulty!=='hard'){
+      flashCoupledBooster();
+      lockedStageClicks += 1;
+      clearTimeout(lockedStageTimer);
+      lockedStageTimer = setTimeout(() => { lockedStageClicks = 0; }, 6000);
+      if (lockedStageClicks >= 2) toast(t('planner.assembly.upperStageLockedHint'));
+      return;
+    }
+    lockedStageClicks = 0;
     if(!visitedAssembly.has(sectionForModule(key))){
       if(!lockedHintShown){
         lockedHintShown=true;
@@ -1553,6 +1587,7 @@
   $('#assembly-next').addEventListener('click',()=>goToAssembly(assemblySections[assemblySections.indexOf(assemblySection())+1]));
   function renderPlanner(){renderTelemetry();renderRocket();renderAssemblyStepper();renderCatalog();renderWizard();syncSetup();}
   function selectModule(key,tab){
+    if(key.startsWith('stage-')&&state.difficulty!=='hard')key='booster';
     if(!rocketKeys().includes(key))return;
     state.sel=parseKey(key);
     visitedAssembly.add(assemblySection());
@@ -1560,7 +1595,21 @@
     window.dispatchEvent(new CustomEvent('astro:focus-module',{detail:key}));
     renderPlanner();
   }
-  function openPlannerParts(key, tab, focusSelector = '#category-tabs [aria-selected="true"]') {
+  let flashGuideTimer = 0;
+  function flashPlannerParts(selector) {
+    if (!selector) return;
+    clearTimeout(flashGuideTimer);
+    $$('.is-flash-guide').forEach(el => el.classList.remove('is-flash-guide'));
+    const nodes = $$(selector).map(el => el.closest('.part') || el);
+    nodes.forEach(el => {
+      void el.offsetWidth;
+      el.classList.add('is-flash-guide');
+    });
+    if (nodes.length) {
+      flashGuideTimer = setTimeout(() => nodes.forEach(el => el.classList.remove('is-flash-guide')), 3650);
+    }
+  }
+  function openPlannerParts(key, tab, focusSelector = '#category-tabs [aria-selected="true"]', highlightSelector = null) {
     selectModule(key, tab);
     setPlannerMobileTab('catalog');
     const target = $(focusSelector) || $('[data-propulsion-stage][aria-pressed="true"]');
@@ -1571,10 +1620,11 @@
       const part = (target.closest('.part') || target).getBoundingClientRect();
       if (part.top < bounds.top || part.bottom > bounds.bottom) list.scrollTop += part.top - bounds.top;
     }
+    if (highlightSelector) flashPlannerParts(highlightSelector);
     return target;
   }
   function stepRocketModule(delta){
-    const keys=rocketKeys();
+    const keys=rocketKeys().filter(k=>!k.startsWith('stage-')||state.difficulty==='hard');
     const idx=keys.indexOf(moduleKey(state.sel));
     const next=keys[idx+delta];
     if(next && visitedAssembly.has(sectionForModule(next)))selectModule(next);
@@ -1593,11 +1643,13 @@
   // part actions carry the module they apply to. An action returns an error text for the one who did it.
   const ROCKET_ACTIONS = {
     addStage(index){
+      if(state.difficulty!=='hard')return t('planner.errors.noRoomStage');
       const rocket=state.rocket;
       if(moduleCount(rocket)>=MAX_ROCKET_MODULES || !Number.isInteger(index) || index<0 || index>rocket.stages.length)return t('planner.errors.noRoomStage');
       rocket.stages.splice(index,0,{type:'booster',engine:null,tank:null});
     },
     removeStage(index){
+      if(state.difficulty!=='hard')return t('planner.errors.stageGone');
       if(!Number.isInteger(index) || !state.rocket.stages[index])return t('planner.errors.stageGone');
       state.rocket.stages.splice(index,1);
     },
@@ -1613,6 +1665,7 @@
       rocket.missionModules--;
     },
     setPropulsion(engine,tank,sel){
+      if(sel?.kind==='stage'&&state.difficulty!=='hard')return t('planner.assembly.invalidSet');
       if(!DATA || !sel || !isBooster(sel) || spec(engine).engineRole!==engineRole(sel)
         || spec(tank).tankRole!=='stage' || !sameFuel(engine,tank))return t('planner.assembly.invalidSet');
       Object.assign(boosterFor(sel),{engine,tank});
@@ -2288,7 +2341,19 @@
     setLobbyStep(tab.dataset.lobbyStep);
   }));
   $('#planner-back').addEventListener('click',()=>{setLobbyStep('crew');showScreen('lobby');});
-  const setDifficulty=level=>{state.difficulty=level;renderDifficultyStep();renderBadge();renderLobbyStepper();renderTelemetry();};
+  const setDifficulty=level=>{
+    state.difficulty=level;
+    if(level!=='hard'){
+      if(state.rocket.stages.length>1)state.rocket.stages=state.rocket.stages.slice(0,1);
+      if(DATA&&state.rocket.booster.engine&&state.rocket.booster.tank){
+        const auto=previewBooster(state.rocket,state.rocket.booster.engine,state.rocket.booster.tank);
+        if(auto)state.rocket.stages[0]=auto.upper;
+      }
+      if(state.sel.kind==='stage'){state.sel={kind:'booster'};state.tab='sets';}
+    }
+    renderDifficultyStep();renderBadge();renderLobbyStepper();
+    if(DATA)renderPlanner();else renderTelemetry();
+  };
   $('#launch-button').addEventListener('click',showLaunch);
   $('#launch-close').addEventListener('click',()=>$('#launch-dialog').close());
   // Launch: the pad and the countdown (web/launch.js), then the cockpit in the pilot's view. The pad already
@@ -5296,6 +5361,66 @@
   $('#lb-filter-difficulty')?.addEventListener('change', e => { lbState.difficulty = e.target.value; void loadLeaderboardScreen(false); });
   $('#lb-filter-site')?.addEventListener('change', e => { lbState.site = e.target.value; void loadLeaderboardScreen(false); });
   $('#lb-filter-players')?.addEventListener('change', e => { lbState.players = e.target.value; void loadLeaderboardScreen(false); });
+
+  // Small global Support / Bug Report modal (persists to SQLite via POST /api/support).
+  (() => {
+    const openBtn = $('#support-open'), dlg = $('#support-dialog'), form = $('#support-form');
+    const screenSel = $('#support-screen'), typeSel = $('#support-type');
+    const titleInp = $('#support-title-input'), descInp = $('#support-desc');
+    const statusEl = $('#support-status'), submitBtn = $('#support-submit');
+    if (!openBtn || !dlg || !form) return;
+    const VALID_SCREENS = new Set(['menu', 'lobby', 'planner', 'launchpad', 'cockpit', 'surface', 'minigame', 'results', 'other']);
+    const detectScreen = () => {
+      if ($('#minigame-dialog')?.open || $('#dev-exp-dialog')?.open) return 'minigame';
+      if (state.screen === 'leaderboard') return 'results';
+      return VALID_SCREENS.has(state.screen) ? state.screen : 'menu';
+    };
+    const closeDlg = () => { if (dlg.open) dlg.close(); };
+    openBtn.addEventListener('click', () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+      if (screenSel) screenSel.value = detectScreen();
+      if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; statusEl.classList.remove('is-err'); }
+      if (submitBtn) submitBtn.disabled = false;
+      if (!dlg.open) dlg.showModal();
+      titleInp?.focus();
+    });
+    $('#support-close')?.addEventListener('click', closeDlg);
+    $('#support-cancel')?.addEventListener('click', closeDlg);
+    dlg.addEventListener('click', ev => { if (ev.target === dlg) closeDlg(); });
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const title = (titleInp?.value || '').trim();
+      const description = (descInp?.value || '').trim();
+      if (title.length < 3 || description.length < 5) {
+        if (statusEl) { statusEl.textContent = t('support.invalidMsg'); statusEl.classList.add('is-err'); statusEl.hidden = false; }
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      if (statusEl) { statusEl.textContent = t('support.sending'); statusEl.classList.remove('is-err'); statusEl.hidden = false; }
+      try {
+        const res = await net.submitSupport({
+          screen: screenSel?.value || 'other',
+          bugType: typeSel?.value || 'other',
+          title,
+          description,
+          gameVersion: window.ASTRO_VERSION || null,
+          lang: window.ASTRO_I18N?.language || 'en',
+          playerName: net.getPlayerName?.() || null,
+          roomCode: net.code || null,
+          viewport: `${window.innerWidth}x${window.innerHeight}`,
+        });
+        form.reset();
+        if (statusEl) { statusEl.textContent = t('support.sentMsg', { id: res?.id ?? '' }); statusEl.classList.remove('is-err'); statusEl.hidden = false; }
+        toast(t('support.sentMsg', { id: res?.id ?? '' }));
+        setTimeout(closeDlg, 900);
+      } catch (err) {
+        const code = err?.code || err?.message || '';
+        const msgKey = code === 'rate-limited' ? 'support.rateLimitMsg' : 'support.errorMsg';
+        if (statusEl) { statusEl.textContent = t(msgKey); statusEl.classList.add('is-err'); statusEl.hidden = false; }
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  })();
 
   window.addEventListener('astro:lang', () => {
     selectWorld(state.world);

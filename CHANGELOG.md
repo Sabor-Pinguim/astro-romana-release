@@ -11,6 +11,15 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.18.0] - 2026-12-03
+
+### Added
+- **In-game Support / Bug Report modal & SQLite persistence (`index.html`, `web/app.js`, `web/net.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`, `multiplayer/db.mjs`, `multiplayer/server.mjs`, `multiplayer/admin/{index.html,admin.js}`, `multiplayer/test/mission.test.mjs` — room server `1.1.5`):** Added a small floating Support button opening a bug report form (Screen dropdown auto-populated from current screen, Bug Type dropdown, Title, Description) backed by a new SQLite `support_tickets` table, rate-limited `POST /api/support`, authenticated `/api/admin/support` CRUD endpoints, and a dedicated **Support** tab in the Server Admin panel.
+
+### Changed
+- **Power deficit direct jump & highlight (`web/app.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`):** Updated the telemetry power deficit alert to instruct installing a solar array or generator in Mission Modules and jump directly to Mission Modules → Engineering while gently pulsing both power cards (`power-rosa-solar` and `power-mmrtg-kilopower`).
+- **Hard-only upper-stage propulsion customization (`web/app.js`, `web/views.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`, `tools/web/mobile-audit.mjs`):** Restricted editing/removing Stage 2 and adding extra propulsion stages (`+`) to Hard mode; on Easy and Normal, Stage 2 stays coupled automatically to Stage 1, zoom `↑`/`↓` arrows and keyboard `↑`/`↓` skip directly to the next editable module above/below, and clicking Stage 2 gently pulses Stage 1 (showing a short pairing toast after 2+ clicks).
+
 ## [1.17.3] - 2026-12-03
 
 ### Fixed

@@ -24,6 +24,7 @@
   let inspectedChatRoom = null;
   let gmDisplayName = 'GM';
   const lbFilter = { difficulty: 'all', players: 'all', site: 'all' };
+  const supFilter = { status: 'all', screen: 'all', bugType: 'all' };
 
   const ANTICHEAT_TYPES = new Set(['pose-anomaly', 'exp-anomaly']);
   const MODERATION_TYPES = new Set(['name-blocked', 'room-name-blocked', 'chat-censored']);
@@ -442,6 +443,75 @@
         $('#adm-lb-site').onchange = e => { lbFilter.site = e.target.value; renderTab(); };
         $('#tab-leaderboard').querySelectorAll('[data-del-m]').forEach(b => {
           b.onclick = async () => { await api(srv, `/api/admin/leaderboard/${encodeURIComponent(b.dataset.delM)}`, { method: 'DELETE' }); showToast('Mission deleted'); renderTab(); };
+        });
+      } else if (activeTab === 'support') {
+        const qs = new URLSearchParams({ status: supFilter.status, screen: supFilter.screen, bugType: supFilter.bugType, limit: '150' });
+        const d = await api(srv, `/api/admin/support?${qs}`);
+        const tickets = Array.isArray(d.tickets) ? d.tickets : [];
+        const openCount = tickets.filter(tk => tk.status === 'open').length;
+        const progCount = tickets.filter(tk => tk.status === 'in_progress').length;
+        const resCount = tickets.filter(tk => tk.status === 'resolved').length;
+        $('#tab-support').innerHTML = `
+          <div class="grid">
+            <div class="stat"><div class="stat-label">Visible Tickets</div><div class="stat-val">${tickets.length}</div></div>
+            <div class="stat stat-warn"><div class="stat-label">Open</div><div class="stat-val">${openCount}</div></div>
+            <div class="stat"><div class="stat-label">In Progress</div><div class="stat-val">${progCount}</div></div>
+            <div class="stat stat-ok"><div class="stat-label">Resolved</div><div class="stat-val">${resCount}</div></div>
+          </div>
+          <div class="card">
+            <div class="ev-head">
+              <h2>Support &amp; Bug Reports</h2>
+              <div class="ev-filters">
+                <select id="adm-sup-status" aria-label="Filter by status">
+                  <option value="all"${supFilter.status === 'all' ? ' selected' : ''}>All statuses</option>
+                  <option value="open"${supFilter.status === 'open' ? ' selected' : ''}>Open</option>
+                  <option value="in_progress"${supFilter.status === 'in_progress' ? ' selected' : ''}>In Progress</option>
+                  <option value="resolved"${supFilter.status === 'resolved' ? ' selected' : ''}>Resolved</option>
+                </select>
+                <select id="adm-sup-screen" aria-label="Filter by screen">
+                  <option value="all"${supFilter.screen === 'all' ? ' selected' : ''}>All screens</option>
+                  ${['menu', 'lobby', 'planner', 'launchpad', 'cockpit', 'surface', 'minigame', 'results', 'other'].map(s => `<option value="${s}"${supFilter.screen === s ? ' selected' : ''}>${s}</option>`).join('')}
+                </select>
+                <select id="adm-sup-type" aria-label="Filter by bug type">
+                  <option value="all"${supFilter.bugType === 'all' ? ' selected' : ''}>All types</option>
+                  ${['visual', 'gameplay', 'multiplayer', 'audio', 'text', 'performance', 'other'].map(tp => `<option value="${tp}"${supFilter.bugType === tp ? ' selected' : ''}>${tp}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            ${tickets.length ? `<table><thead><tr><th>#</th><th>When</th><th>Screen / Type</th><th>Title &amp; Description</th><th>Meta</th><th>Status</th><th>Action</th></tr></thead><tbody>
+              ${tickets.map(tk => `<tr>
+                <td><code>#${tk.id}</code></td>
+                <td class="muted">${new Date(tk.createdAt).toLocaleString()}</td>
+                <td><span class="badge">${esc(tk.screen)}</span> <span class="badge badge-warn">${esc(tk.bugType)}</span></td>
+                <td><strong>${esc(tk.title)}</strong><div class="muted" style="white-space:pre-wrap;margin-top:4px;max-width:420px">${esc(tk.description)}</div></td>
+                <td class="muted" style="font-size:.78rem">${[tk.playerName ? `Player: ${esc(tk.playerName)}` : '', tk.roomCode ? `Room: ${esc(tk.roomCode)}` : '', tk.gameVersion ? `v${esc(tk.gameVersion)}` : '', tk.lang ? esc(tk.lang.toUpperCase()) : '', tk.viewport ? esc(tk.viewport) : ''].filter(Boolean).join('<br>')}</td>
+                <td>
+                  <select data-sup-status="${tk.id}" aria-label="Ticket #${tk.id} status">
+                    <option value="open"${tk.status === 'open' ? ' selected' : ''}>open</option>
+                    <option value="in_progress"${tk.status === 'in_progress' ? ' selected' : ''}>in_progress</option>
+                    <option value="resolved"${tk.status === 'resolved' ? ' selected' : ''}>resolved</option>
+                  </select>
+                </td>
+                <td><button class="btn btn-danger btn-sm" data-del-sup="${tk.id}">Delete</button></td>
+              </tr>`).join('')}
+            </tbody></table>` : '<p class="muted">No support tickets match these filters.</p>'}
+          </div>`;
+        $('#adm-sup-status').onchange = e => { supFilter.status = e.target.value; renderTab(); };
+        $('#adm-sup-screen').onchange = e => { supFilter.screen = e.target.value; renderTab(); };
+        $('#adm-sup-type').onchange = e => { supFilter.bugType = e.target.value; renderTab(); };
+        $('#tab-support').querySelectorAll('[data-sup-status]').forEach(sel => {
+          sel.onchange = async () => {
+            await api(srv, `/api/admin/support/${sel.dataset.supStatus}`, { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+            showToast(`Ticket #${sel.dataset.supStatus} → ${sel.value}`);
+            renderTab();
+          };
+        });
+        $('#tab-support').querySelectorAll('[data-del-sup]').forEach(b => {
+          b.onclick = async () => {
+            await api(srv, `/api/admin/support/${b.dataset.delSup}`, { method: 'DELETE' });
+            showToast(`Ticket #${b.dataset.delSup} deleted`);
+            renderTab();
+          };
         });
       }
     } catch (err) {

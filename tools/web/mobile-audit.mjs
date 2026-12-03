@@ -259,6 +259,10 @@ async function runAudit(cdp, baseUrl, viewports) {
       returnByValue: true,
     }, sessionId);
     if (rocketView.result.value) {
+      await waitFor(`!document.querySelector('.add-stage[data-type="booster"]') &&
+        !document.querySelector('[data-remove-module="stage-0"]') &&
+        !document.querySelector('[data-propulsion-stage]')`, 'upper-stage customization hidden outside hard mode');
+      await cdp.send('Runtime.evaluate', { expression: `ASTRO.setDifficulty('hard')`, returnByValue: true }, sessionId);
       await click('[data-select="booster"]');
       await waitFor(`document.querySelector('#rocket-overview').getAttribute('aria-pressed') === 'true' &&
         document.querySelector('.add-stage[data-insert="0"].placed')?.getBoundingClientRect().height > 0`, 'insertion point in the zoomed rocket view');
@@ -268,6 +272,8 @@ async function runAudit(cdp, baseUrl, viewports) {
       await click('[data-remove-module="stage-0"]');
       await waitFor(`ASTRO.state.rocket.stages.length === 1 && ASTRO.state.rocket.stages[0].engine === 'rl10'`,
         'removal of the inserted propulsion stage from the rocket view');
+      await cdp.send('Runtime.evaluate', { expression: `ASTRO.setDifficulty('normal')`, returnByValue: true }, sessionId);
+      await waitFor(`!document.querySelector('.add-stage[data-type="booster"]')`, 'upper-stage controls hidden again on normal');
     }
     await click('#assembly-next');
     await waitFor(`ASTRO.selectedKey() === 'habitat'`, 'mission modules assembly step');
@@ -287,8 +293,8 @@ async function runAudit(cdp, baseUrl, viewports) {
         click('[data-part="comm-dsoc-laser"]');
         click('[data-part="comm-electra-marco"]');
         const firstModuleFull = r.habitat.length === 4;
-        const insertionColorsDiffer = getComputedStyle(document.querySelector('.add-stage[data-type="booster"]')).backgroundColor !==
-          getComputedStyle(document.querySelector('.add-stage[data-type="habitat"]')).backgroundColor;
+        const insertionColorsDiffer = !document.querySelector('.add-stage[data-type="booster"]') &&
+          Boolean(document.querySelector('.add-stage[data-type="habitat"]'));
         click('.add-stage[data-type="habitat"]');
         const missionModuleFocused = ASTRO.selectedKey() === 'habitat-1';
         const removalSymbol = document.querySelector('[data-remove-module="habitat-1"]').textContent.codePointAt(0) === 215;
@@ -298,7 +304,7 @@ async function runAudit(cdp, baseUrl, viewports) {
         click('[data-assembly-action="addMissionModule"]');
         const limitReached = r.missionModules === 3 && document.querySelector('[data-assembly-action="addMissionModule"]').disabled;
         const gapControls = [...document.querySelectorAll('#stack-overlay [data-insert]')];
-        const gapControlsAtLimit = gapControls.length === 5 && gapControls.every(button => button.disabled);
+        const gapControlsAtLimit = gapControls.length === 3 && gapControls.every(button => button.disabled);
         click('#stack-overlay [data-insert]');
         const insertionBlockedAtLimit = r.missionModules === 3 && r.stages.length === 1;
         click('[data-part="comm-electra-marco"]');

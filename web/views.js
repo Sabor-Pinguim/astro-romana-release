@@ -1231,13 +1231,15 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const navigation = document.getElementById('rocket-navigation');
   const upButton = document.getElementById('rocket-up'), downButton = document.getElementById('rocket-down');
   const t = (key, opts) => window.ASTRO_I18N?.t(key, opts) ?? key;
+  const editableLayout = () => layout.filter(item => !item.key.startsWith('stage-') || ui.state.difficulty === 'hard');
   function updateZoomControls() {
-    const index = layout.findIndex(item => item.key === focusKey);
+    const items = editableLayout();
+    const index = items.findIndex(item => item.key === focusKey);
     const zoomed = focusKey !== null;
     zoomButton.textContent = zoomed ? t('planner.zoomOut') : t('planner.zoomIn');
     zoomButton.setAttribute('aria-pressed', String(zoomed));
     navigation.hidden = !zoomed;
-    upButton.disabled = index < 0 || index >= layout.length - 1;
+    upButton.disabled = index < 0 || index >= items.length - 1;
     downButton.disabled = index <= 0;
   }
   window.addEventListener('astro:settings', updateZoomControls);
@@ -1245,8 +1247,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   window.addEventListener('astro:stage-removed', e => { if (focusKey !== null) focusKey = e.detail; updateZoomControls(); });
   zoomButton.addEventListener('click', () => { focusKey = focusKey === null ? ui.selectedKey() : null; updateZoomControls(); });
   function moveFocus(delta) {
-    const index = layout.findIndex(item => item.key === focusKey);
-    const next = layout[index + delta];
+    const items = editableLayout();
+    const index = items.findIndex(item => item.key === focusKey);
+    const next = items[index + delta];
     if (next) ui.select(next.key);
   }
   upButton.addEventListener('click', () => moveFocus(1));

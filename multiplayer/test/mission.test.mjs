@@ -181,3 +181,31 @@ test('db migration v1: retroactively recalculates legacy stranded missions once'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('support tickets: creates, filters, updates status, and deletes tickets in SQLite', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const a = db.createSupportTicket({
+      screen: 'surface', bugType: 'visual', title: 'Compass overlaps', description: 'Rocket badge clips on narrow phone.',
+      gameVersion: '1.17.4', lang: 'pt', playerName: 'Bru', roomCode: 'DW9A', viewport: '844x390', ip: '127.0.0.1',
+    });
+    const b = db.createSupportTicket({
+      screen: 'minigame', bugType: 'gameplay', title: 'O-S1 scroll', description: 'List only shows one packet row.',
+      gameVersion: '1.17.4', lang: 'en',
+    });
+    assert.ok(a.id > 0 && b.id > a.id);
+    assert.equal(db.listSupportTickets().length, 2);
+    assert.equal(db.listSupportTickets({ screen: 'surface' }).length, 1);
+    assert.equal(db.listSupportTickets({ bugType: 'gameplay' }).length, 1);
+    assert.equal(db.stats().openSupportTickets, 2);
+
+    assert.equal(db.updateSupportTicketStatus(a.id, 'resolved').updated, true);
+    assert.equal(db.stats().openSupportTickets, 1);
+    assert.equal(db.listSupportTickets({ status: 'resolved' })[0].id, a.id);
+
+    assert.equal(db.deleteSupportTicket(b.id).deleted, true);
+    assert.equal(db.listSupportTickets().length, 1);
+  } finally {
+    db.close();
+  }
+});
