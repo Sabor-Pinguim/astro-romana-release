@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.1] - 2026-12-03
+- Open the six-step Dr. Roman guide automatically on a solo player's first visit, advance on completed actions and wait for Done on Cabin bonuses.
+- Float the guide beside highlighted controls or near a screen edge, preserve readable compact layouts and frame Dr. Roman's face and torso.
+- Cover the starter combination and automatic guide in the browser audit.
+
 ## [1.17.0] - 2026-12-03
 - Split assembly into Propulsion, Mission Modules and Cabin, with module capacity, equipment filters, crew bonuses and landing cargo accounting.
 - Add numbered stage selectors, separate Sets and Fins tabs, saturated insertion controls, an active 3D module outline and a muted rocket minimap.

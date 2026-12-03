@@ -546,6 +546,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const box = document.getElementById('wizard-nancy-view');
   if (!box) return;
   let view = null;
+  let portraitBounds = null;
   let loaded = false, loading = false, mixer = null, clips = {}, activeClip = null, holdTimer = 0, last = performance.now(), rafId = 0;
 
   function disposeView() {
@@ -598,6 +599,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const holder = view.scene.getObjectByName('nancy_holder') || (() => { const g = new THREE.Group(); g.name = 'nancy_holder'; view.scene.add(g); return g; })();
       holder.clear();
       holder.add(model);
+      portraitBounds = new THREE.Box3().setFromObject(model);
       mixer = new THREE.AnimationMixer(model);
       for (const name of ['idle_loop', 'wave', 'salute', 'action_loop']) {
         const c = THREE.AnimationClip.findByName(gltf.animations, name);
@@ -631,9 +633,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       if (!view) return;
       view.onResize = () => {
         const aspect = Math.max(0.65, view.camera.aspect || 1);
-        const d = 1.28 / Math.tan(THREE.MathUtils.degToRad(view.camera.fov / 2)) / Math.min(1.05, aspect * 1.05);
-        view.camera.position.set(0.05, 1.38, d);
-        view.camera.lookAt(0, 1.24, 0);
+        const height = portraitBounds ? portraitBounds.max.y - portraitBounds.min.y : 2;
+        const y = portraitBounds ? portraitBounds.max.y - height * .2 : 1.6;
+        const d = height * .29 / Math.tan(THREE.MathUtils.degToRad(view.camera.fov / 2)) / Math.min(1, aspect);
+        view.camera.position.set(0.05, y, d);
+        view.camera.lookAt(0, y, 0);
       };
       view.onResize();
     }
@@ -1098,13 +1102,13 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     g.userData.top = attach(hull, 'Attach_Top', 1.40);
     return g;
   }
+  const missionModules = (r, parts, closed) => r.habitatId
+    ? Array.from({ length: r.missionModules ?? 1 }, (_, index) => habitat(r, parts, closed, index)) : [];
+
   async function cabin(r, parts, closed = false) {
     const g = new THREE.Group();
     g.userData.module = 'cabin'; g.add(await hullOf(HULL.cabin, closed));
     for (let k = 0; k < (closed ? 0 : CABIN_SLOTS.length); k++) {
-  const missionModules = (r, parts, closed) => r.habitatId
-    ? Array.from({ length: r.missionModules ?? 1 }, (_, index) => habitat(r, parts, closed, index)) : [];
-
       const [x, y] = CABIN_SLOTS[k], id = r.cabin[k];
       if (id && parts[id]?.file) { const e = await loadGLB(parts[id].file); e.scale.setScalar(.58); e.position.set(x, y, 0); g.add(e); }
       else { const m = mountPoint(.09, { module: 'cabin' }); m.position.set(x, y + .01, 0); g.add(m); }
@@ -1152,10 +1156,6 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   leadersSvg.setAttribute('aria-hidden', 'true');
   blueprint.appendChild(leadersSvg);
   const stack = new THREE.Group(); scene.add(stack);
-
-  let key = '', build = 0, layout = [], focusKey = null;
-  const center = new THREE.Vector3();
-  const cameraCenter = new THREE.Vector3();
   // A separate mask follows the selected model's silhouette, including its tank, engines and fins.
   const blueprintColors = getComputedStyle(blueprint);
   const outlineColors = {
@@ -1222,6 +1222,10 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     renderer.autoClear = true;
   }
 
+
+  let key = '', build = 0, layout = [], focusKey = null;
+  const center = new THREE.Vector3();
+  const cameraCenter = new THREE.Vector3();
   let distance = 10, cameraDistance = 10;
   const zoomButton = document.getElementById('rocket-overview');
   const navigation = document.getElementById('rocket-navigation');
@@ -1319,10 +1323,6 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     v.set(0, 0, 0).project(camera);
     const axisX = (v.x + 1) / 2 * view.width;
     let leaderMarkup = '';
-    for (const { key: k, mid } of layout) {
-      const el = overlay.querySelector(`[data-module="${k}"]`);
-      if (!el) continue;
-      const hidden = focused && k !== focusKey;
     // Each gap extends the section immediately beneath it.
     for (const button of overlay.querySelectorAll('[data-insert]')) {
       const nextModule = layout[Number(button.dataset.insert) + 1];
@@ -1336,6 +1336,10 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       button.style.top = y + 'px';
       button.classList.add('placed');
     }
+    for (const { key: k, mid } of layout) {
+      const el = overlay.querySelector(`[data-module="${k}"]`);
+      if (!el) continue;
+      const hidden = focused && k !== focusKey;
       el.style.display = hidden ? 'none' : '';
       const midY = toY(mid);
       const topPx = Math.max(52, Math.min(view.height - 96, midY - el.offsetHeight / 2));
@@ -1355,11 +1359,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     leadersSvg.innerHTML = leaderMarkup;
     renderer.render(scene, camera);
+    if (layout.length) renderOutline();
   }
   requestAnimationFrame(frame);
 
   // The orbital camera follows the same alignment values and transfer progress as the controls.
-    if (layout.length) renderOutline();
   (() => {
     const host = document.getElementById('orbital-dock-scene');
     if (!host) return;
@@ -2407,10 +2411,6 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const lander = makeLander();
     landerLight.position.set(0, 3.8, 0);
     lander.add(landerLight);
-    scene.add(lander);
-    const w = { renderer, scene, camera, sky, skyGeo, skyDirs, skyYF, skyTmpColor: new THREE.Color(),
-      hemi, sun, stars, starMat, sunMesh, sunHalo,
-      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, landerBeacon, skirt, lander,
     // game-balance: a 60 m navigation beam marks the lander during EVA, matching experiment markers.
     const landerBeacon = new THREE.Group();
     for (const [radius, color, opacity] of [[.32, 0x65e8e0, .24], [.22, 0xb18cff, .27], [.11, 0xff81cb, .3]]) {
@@ -2421,6 +2421,10 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       landerBeacon.add(layer);
     }
     lander.add(landerBeacon);
+    scene.add(lander);
+    const w = { renderer, scene, camera, sky, skyGeo, skyDirs, skyYF, skyTmpColor: new THREE.Color(),
+      hemi, sun, stars, starMat, sunMesh, sunHalo,
+      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, landerBeacon, skirt, lander,
       sunDir: new THREE.Vector3(0, 1, 0), phobosDir: new THREE.Vector3(0, 1, 0), deimosDir: new THREE.Vector3(0, 1, 0),
       lastSkyState: null, rSun: 853, rPhobos: 838, rDeimos: 847, rStars: 856,
       baseDpr, curDpr: baseDpr, drsAvg: 1 / 60, drsClock: 0,
@@ -3630,16 +3634,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const v = new THREE.Vector3();
   function placeTags(now) {
     const { camera } = world;
-    for (const b of world.blocks) {
-      const { tag, gem, beam, exp } = b.userData, dist = Math.hypot(b.position.x - s.pos.x, b.position.z - s.pos.z);
-      if (!reduce) { gem.rotation.y = now / 700; gem.position.y = 2.2 + Math.sin(now / 500 + b.position.x) * .12; beam.material.opacity = .22 + .1 * Math.sin(now / 400); }
-      v.copy(b.position); v.y += 2.8; v.project(camera);
     if (!reduce) {
       world.landerBeacon.rotation.y = now / 3500;
       world.landerBeacon.children.forEach((layer, i) => {
         layer.material.opacity = .23 + .06 * Math.sin(now / 650 + i * 2);
       });
     }
+    for (const b of world.blocks) {
+      const { tag, gem, beam, exp } = b.userData, dist = Math.hypot(b.position.x - s.pos.x, b.position.z - s.pos.z);
+      if (!reduce) { gem.rotation.y = now / 700; gem.position.y = 2.2 + Math.sin(now / 500 + b.position.x) * .12; beam.material.opacity = .22 + .1 * Math.sin(now / 400); }
+      v.copy(b.position); v.y += 2.8; v.project(camera);
       const show = v.z < 1 && dist < 260;
       tag.hidden = !show;
       if (!show) continue;

@@ -1653,6 +1653,15 @@
     }
     const error=ROCKET_ACTIONS[name](...args);
     if(error){toast(error);return false;}
+    if(wizardState.open){
+      const step=WIZARD_STEPS[wizardState.step].id;
+      const installedSet=name==='setPropulsion'&&step==='booster'&&args[2].kind==='booster';
+      const installedSystem=name==='togglePart'&&(
+        (step==='fins'&&args[1].kind==='booster'&&state.rocket.booster.fins===args[0])
+        || (step==='bays'&&args[1].kind==='habitat'&&state.rocket.habitat.includes(args[0]))
+        || (step==='cabin'&&args[1].kind==='cabin'&&state.rocket.cabin.includes(args[0])));
+      if(installedSet||installedSystem)wizardState.lastStepDone=false;
+    }
     fitSelection();renderPlanner();return true;
   }
   // After someone else's change, a selected stage that no longer exists falls back to the booster.
@@ -1697,36 +1706,17 @@
   const wizardState = { open: false, promptOpen: false, step: 0, seen: false, blinkDismissed: false, lastStepDone: null };
   try { wizardState.seen = localStorage.getItem(WIZARD_SEEN_KEY) === '1'; } catch {}
   const openCatalogTab = (key, tab) => {
+    setPlannerMobileTab('catalog');
     selectModule(key, tab);
-    if (window.innerWidth <= 640) {
-      const planner = $('#planner');
-      if (planner) planner.dataset.mobileTab = 'catalog';
-    }
   };
   const WIZARD_STEPS = [
-    {
-      id: 'welcome',
-      targets: () => [$('#planner .blueprint')].filter(Boolean),
-      clip: 'wave',
-      check: m => {
-        if (!m) return { done: true, reason: 'ready', vars: { issues: 0 } };
-        let issues = 0;
-        if (!m.ready || m.twr < TWR_MIN()) issues++;
-        if (!m.orbit) issues++;
-        if (!m.marsOk) issues++;
-        if (m.cost > m.budget) issues++;
-        if (m.gen < m.draw) issues++;
-        return { done: true, reason: issues > 0 ? 'hasIssues' : 'ready', vars: { issues } };
-      },
-      focus: () => window.dispatchEvent(new CustomEvent('astro:focus-module', { detail: null })),
-    },
     {
       id: 'booster',
       targets: () => [$('#planner .catalog')].filter(Boolean),
       clip: 'action_loop',
       check: m => {
         const b = state.rocket.booster;
-        const done = Boolean(m?.ready && m.twr >= TWR_MIN());
+        const done = Boolean(m?.ready);
         const reason = !b.engine ? 'noEngine' : !b.tank ? 'noTank' : !m?.ready ? 'mismatch' : m.twr < TWR_MIN() ? 'lowTwr' : 'ready';
         return {
           done,
@@ -1734,46 +1724,27 @@
           vars: { twr: m?.ready ? U.decimal(m.twr, 2) : '—' },
         };
       },
-      focus: () => openCatalogTab('booster', state.rocket.booster.engine && !state.rocket.booster.tank ? 'tank' : 'engine'),
+      focus: () => openCatalogTab('booster', 'sets'),
     },
     {
-      id: 'staging',
-      targets: () => {
-        const adds = $$('#stack-overlay .add-stage');
-        return adds.length ? adds : [$('#planner .blueprint')].filter(Boolean);
-      },
+      id: 'fins',
+      targets: () => [$('#planner .catalog')].filter(Boolean),
       clip: 'action_loop',
-      check: m => ({
-        done: Boolean(m?.orbit),
-        reason: !m?.ready ? 'fixStage1' : !m.orbit ? 'lowDv' : 'ready',
-        vars: { dv: m?.ready ? U.velocityMs(m.dv) : '—', leo: U.velocityMs(m?.leo ?? rule('earthOrbitDeltaVMs', 9400)) },
-      }),
-      focus: () => {
-        const idx = state.rocket.stages.findIndex(s => s.type === 'booster');
-        if (idx >= 0) { openCatalogTab(`stage-${idx}`, 'engine'); return; }
-        if (state.rocket.stages.length > 0) openCatalogTab('stage-0', 'power');
-      },
+      canContinue: true,
+      check: () => ({done: Boolean(state.rocket.booster.fins)}),
+      focus: () => openCatalogTab('booster', 'fins'),
     },
     {
-      id: 'mars',
-      targets: () => [$('#mars-value')?.closest('.meter')].filter(Boolean),
+      id: 'telemetry',
+      targets: () => [$('#planner .telemetry')].filter(Boolean),
       clip: 'action_loop',
-      check: m => ({
-        done: Boolean(m?.marsOk),
-        reason: !m?.orbit ? 'fixOrbit' : !m.marsOk ? 'lowMars' : 'ready',
-        vars: {
-          marsDv: m?.orbit ? U.velocityMs(m.marsDv) : '—',
-          transfer: U.velocityMs(m?.transfer ?? rule('marsTransferDeltaVMs', 4300)),
-        },
-      }),
-      focus: () => {
-        const m = DATA ? metrics() : null;
-        openCatalogTab(m?.refuelStage?.key || 'booster', 'tank');
-      },
+      canContinue: true,
+      check: () => ({done: false}),
+      focus: () => setPlannerMobileTab('telemetry'),
     },
     {
       id: 'bays',
-      targets: () => [$('#power-value')?.closest('.meter')].filter(Boolean),
+      targets: () => [$('#planner .catalog'), $('#power-value')?.closest('.meter')].filter(Boolean),
       clip: 'action_loop',
       check: m => ({
         done: Boolean(m && m.gen >= m.draw),
@@ -1781,16 +1752,13 @@
         vars: { gen: number(m?.gen ?? 0), draw: number(m?.draw ?? 0) },
       }),
       focus: () => {
-        const bayIdx = state.rocket.stages.findIndex(s => s.type !== 'booster');
-        if (bayIdx >= 0) openCatalogTab(`stage-${bayIdx}`, 'power');
+        openCatalogTab('habitat', 'engineering');
       },
     },
     {
       id: 'cabin',
-      targets: () => {
-        const cabBtn = $('#stack-overlay [data-select="cabin"]');
-        return cabBtn ? [cabBtn] : [$('#planner .blueprint')].filter(Boolean);
-      },
+      manualAdvance: true,
+      targets: () => [$('#planner .catalog')].filter(Boolean),
       clip: 'action_loop',
       check: () => ({
         done: state.rocket.cabin.length > 0,
@@ -1840,6 +1808,42 @@
       if (!wizardState.blinkDismissed) el.classList.add('wizard-blink');
     });
   }
+  const compactWizard = window.matchMedia('(max-width: 1100px), (max-height: 560px)');
+  function positionWizard() {
+    const dock = $('#rocket-wizard');
+    if (!dock || dock.hidden) return;
+    dock.classList.remove('is-beside');
+    dock.classList.remove('is-at-top');
+    const target = activeBlinkTargets.find(el => el.getClientRects().length);
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    const gap = 16;
+    const leftSpace = bounds.left - gap * 2;
+    const rightSpace = window.innerWidth - bounds.right - gap * 2;
+    const useRight = rightSpace >= leftSpace;
+    const width = Math.min(620, useRight ? rightSpace : leftSpace);
+    const card = dock.querySelector('.wizard-modal-card');
+    const landscape = window.innerWidth > window.innerHeight;
+    if ((!compactWizard.matches || landscape) && width >= 330) {
+      dock.style.setProperty('--wizard-left', `${useRight ? bounds.right + gap : bounds.left - gap - width}px`);
+      dock.style.setProperty('--wizard-width', `${width}px`);
+      dock.classList.add('is-beside');
+      const height = card.offsetHeight;
+      const centered = (bounds.top + bounds.bottom - height) / 2;
+      dock.style.setProperty('--wizard-top', `${Math.max(gap, Math.min(centered, window.innerHeight - height - gap))}px`);
+    }
+    const panel = card.getBoundingClientRect();
+    const blocked = [$('[data-assembly-action="addStage"]'), $('#launch-button')]
+      .filter(control => control?.getClientRects().length)
+      .map(control => control.getBoundingClientRect())
+      .find(button => panel.left < button.right && panel.right > button.left
+        && panel.top < button.bottom && panel.bottom > button.top);
+    if (blocked) {
+      dock.classList.remove('is-beside');
+      dock.classList.toggle('is-at-top', blocked.top > window.innerHeight - blocked.bottom);
+    }
+  }
+  window.addEventListener('resize', positionWizard);
   function focusWizardStep(stepIdx) {
     if (!DATA) return;
     WIZARD_STEPS[stepIdx]?.focus?.();
@@ -1850,6 +1854,9 @@
     wizardState.lastStepDone = null;
     focusWizardStep(wizardState.step);
     renderWizard({ gesture: true });
+  }
+  function advanceWizard() {
+    setWizardStep(wizardState.step + 1);
   }
   function setWizardOpen(open, { step = null, gesture = true } = {}) {
     wizardState.open = !!open;
@@ -1865,6 +1872,10 @@
   }
   function maybeAutoOpenWizard() {
     if (!wizardState.seen && !wizardState.open && !net.isGuest) {
+      if (net.mode === 'solo') {
+        setWizardOpen(true, { step: 0, gesture: true });
+        return;
+      }
       wizardState.promptOpen = true;
       renderWizard();
     }
@@ -1887,14 +1898,19 @@
     }
     const idx = wizardState.step, def = WIZARD_STEPS[idx], m = DATA ? metrics() : null;
     const status = def.check(m);
+    if (!def.manualAdvance && status.done && wizardState.lastStepDone === false && idx < WIZARD_STEPS.length - 1) {
+      advanceWizard();
+      return;
+    }
     const baseKey = `planner.wizard.steps.${def.id}`;
     $('#wizard-step-kicker').textContent = t('planner.wizard.kicker', { current: String(idx + 1).padStart(2, '0'), total: String(WIZARD_STEPS.length).padStart(2, '0') });
     $('#wizard-step-title').textContent = t(`${baseKey}.title`);
-    $('#wizard-step-body').textContent = t(`${baseKey}.body`, status.vars);
+    $('#wizard-step-body').textContent = t(def.id === 'booster' && status.done
+      ? 'planner.wizard.steps.booster.bodyInstalled' : `${baseKey}.body`, status.vars);
     const formulaEl = $('#wizard-formula');
     if (formulaEl) formulaEl.textContent = t(`${baseKey}.formula`, status.vars);
     const checkEl = $('#wizard-check');
-    if (checkEl) {
+    if (checkEl && status.vars) {
       const reasonKey = status.reason ? `${baseKey}.reasons.${status.reason}` : null;
       const reasonText = reasonKey ? t(reasonKey, status.vars) : '';
       const checkText = (reasonText && reasonText !== reasonKey)
@@ -1916,8 +1932,8 @@
     const nav = $('#wizard-steps-nav');
     if (nav) {
       nav.innerHTML = WIZARD_STEPS.map((s, i) => {
-        const done = i > 0 && s.check(m).done;
-        const issue = i > 0 && !done;
+        const done = s.check(m).done;
+        const issue = !done;
         return `<button type="button" class="chalk-step-pip${i === idx ? ' active' : ''}${done ? ' done' : ''}${issue ? ' has-issue' : ''}" role="tab" aria-selected="${i === idx}" data-wizard-step="${i}" title="${esc(t(`planner.wizard.steps.${s.id}.title`))}">${i + 1}</button>`;
       }).join('');
       $$('[data-wizard-step]', nav).forEach(b => b.addEventListener('click', () => setWizardStep(+b.dataset.wizardStep)));
@@ -1925,10 +1941,13 @@
     const prevBtn = $('#wizard-prev'), nextBtn = $('#wizard-next');
     if (prevBtn) prevBtn.disabled = idx === 0;
     if (nextBtn) {
-      nextBtn.textContent = t(idx === WIZARD_STEPS.length - 1 ? 'planner.wizard.finishBtn' : 'planner.wizard.nextBtn');
+      nextBtn.hidden = !status.done && !def.canContinue && LV().failures && def.id !== 'cabin' && def.id !== 'launch';
+      nextBtn.textContent = t(def.manualAdvance ? 'planner.wizard.cabinReadyBtn'
+        : idx === WIZARD_STEPS.length - 1 ? 'planner.wizard.finishBtn' : 'planner.wizard.nextBtn');
       nextBtn.classList.toggle('is-ready-next', status.done && idx < WIZARD_STEPS.length - 1);
     }
     applyWizardBlink(def);
+    positionWizard();
     const clip = justFixed ? (def.id === 'launch' ? 'salute' : 'wave') : (def.id === 'launch' ? (status.done ? 'salute' : 'action_loop') : def.clip);
     window.dispatchEvent(new CustomEvent('astro:wizard', { detail: { open: true, step: idx, id: def.id, clip: (gesture || justFixed) ? clip : null } }));
   }
@@ -1947,7 +1966,7 @@
   $('#wizard-skip')?.addEventListener('click', () => setWizardOpen(false));
   $('#wizard-prev')?.addEventListener('click', () => { if (wizardState.step > 0) setWizardStep(wizardState.step - 1); });
   $('#wizard-next')?.addEventListener('click', () => {
-    if (wizardState.step < WIZARD_STEPS.length - 1) setWizardStep(wizardState.step + 1);
+    if (wizardState.step < WIZARD_STEPS.length - 1) advanceWizard();
     else setWizardOpen(false);
   });
   $('#wizard-nancy-view')?.addEventListener('click', () => {
@@ -2019,6 +2038,7 @@
   $('#launch-next-page').addEventListener('click', () => showLaunchReviewPage(launchReviewPage + 1));
   new ResizeObserver(paginateLaunchReview).observe($('#launch-summary'));
   function showLaunch(){
+    if(rocketNeedsReview(state.rocket)){toast(t('planner.assembly.review'));return;}
     const m=metrics(),lift=liftoffOf(m),abort=lift.ok?abortOf(m):null,warnings=[];
     const addWarning = (text, key, tab, focusSelector) => warnings.push({ text, key, tab, focusSelector });
     if (!lift.ok) {
@@ -2038,7 +2058,6 @@
       addWarning(text, stage.key, tab);
     }
     if (lift.ok && m.twr < TWR_MIN()) {
-    if(rocketNeedsReview(state.rocket)){toast(t('planner.assembly.review'));return;}
       const tab = state.rocket.booster.engine && (!state.rocket.booster.tank || m.issue === 'propellant') ? 'tank' : 'engine';
       addWarning(t('launch.risks.lowTwr', { min: U.decimal(TWR_MIN(), 1) }), 'booster', tab);
     }
@@ -2893,6 +2912,11 @@
         hasDrill: landed.has('drill-corer-cryo') || landed.has('sci-seis-caching'),
         hasSpec: landed.has('sci-pixl-sherloc-supercam') || installed.has('sci-hirise-sharad') || landed.has('truss-ingenuity'),
         hasDna: landed.has('cabin-msg-minion'),
+        hasReactionWheels: installed.has('attitude-reaction-wheels'),
+        hasLaunchSeats: installed.has('cabin-launch-seats'),
+        hasSsr: installed.has('data-rad750-ssr'),
+        surfaceBonusS: (installed.has('isru-moxie-rodwell') ? PART_BONUS.isruSurfaceBonusS : 0)
+          + (installed.has('cabin-ared-exercise') ? PART_BONUS.aredSurfaceBonusS : 0),
         landingHeavy: LV().penalties && m.landingOk === false, // the cabin descends over maxLandingMassKg: manual landing
         hasDish,
       };
@@ -2914,11 +2938,6 @@
       flight.step = 0;
       flight.progress = 0;
       flight.altKm = 0;
-        hasReactionWheels: installed.has('attitude-reaction-wheels'),
-        hasLaunchSeats: installed.has('cabin-launch-seats'),
-        hasSsr: installed.has('data-rad750-ssr'),
-        surfaceBonusS: (installed.has('isru-moxie-rodwell') ? PART_BONUS.isruSurfaceBonusS : 0)
-          + (installed.has('cabin-ared-exercise') ? PART_BONUS.aredSurfaceBonusS : 0),
       flight.velMs = 0;
       flight.hull = 100;
       flight.propellant = 100;

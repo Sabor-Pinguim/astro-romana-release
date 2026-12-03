@@ -236,7 +236,8 @@ async function runAudit(cdp, baseUrl, viewports) {
 
   await click('#lobby-next');
   await waitFor(`document.querySelector('#planner.active')`, '#planner.active');
-  await click('#wizard-prompt-dismiss');
+  await waitFor(`!document.querySelector('#rocket-wizard').hidden && document.querySelector('#wizard-prompt').hidden`, 'solo guide opens automatically');
+  await click('#wizard-close');
   await auditAllViewports('07-planner', async vp => {
     if (vp.width <= 640) {
       await click('[data-planner-tab="catalog"]');
@@ -252,6 +253,92 @@ async function runAudit(cdp, baseUrl, viewports) {
   });
 
   if (smoke) {
+    await waitFor(`document.querySelector('[data-engine="merlin-1d"][data-tank="falcon-9-stage-1-tank"]')`, 'compatible liftoff sets');
+    await waitFor(`ASTRO.state.rocket.booster.engine === 'merlin-1d' && ASTRO.state.rocket.booster.tank === 'falcon-9-stage-1-tank'`, 'engine and tank installed together');
+    await waitFor(`ASTRO.state.rocket.stages.length === 1 && ASTRO.state.rocket.stages[0].engine === 'rl10' && ASTRO.state.rocket.stages[0].tank === 'centaur-iii-tank'`, 'compatible upper stage installed');
+    const rocketView = await cdp.send('Runtime.evaluate', {
+      expression: `document.querySelector('.blueprint').classList.contains('is-3d')`,
+      returnByValue: true,
+    }, sessionId);
+    if (rocketView.result.value) {
+      await click('[data-select="booster"]');
+      await waitFor(`document.querySelector('#rocket-overview').getAttribute('aria-pressed') === 'true' &&
+        document.querySelector('.add-stage[data-insert="0"].placed')?.getBoundingClientRect().height > 0`, 'insertion point in the zoomed rocket view');
+      await click('.add-stage[data-insert="0"]');
+      await waitFor(`ASTRO.state.rocket.stages[0]?.engine === null && ASTRO.state.rocket.stages[1]?.engine === 'rl10' &&
+        ASTRO.selectedKey() === 'stage-0'`, 'insertion below the existing upper stage');
+      await click('[data-remove-module="stage-0"]');
+      await waitFor(`ASTRO.state.rocket.stages.length === 1 && ASTRO.state.rocket.stages[0].engine === 'rl10'`,
+        'removal of the inserted propulsion stage from the rocket view');
+    }
+    await click('#assembly-next');
+    await waitFor(`ASTRO.selectedKey() === 'habitat'`, 'mission modules assembly step');
+    const assemblyChecks = await cdp.send('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => {
+        const click = selector => document.querySelector(selector)?.click();
+        const r = ASTRO.state.rocket;
+        const landingMass = () => document.querySelector('#landing-value').textContent;
+        const before = landingMass();
+        click('[data-part="power-rosa-solar"]');
+        const cruiseMass = landingMass();
+        click('[data-tab="minigame"]');
+        click('[data-part="edl-trn-medli2"]');
+        const descentMass = landingMass();
+        click('[data-part="edl-aspire-loftid"]');
+        click('[data-part="comm-dsoc-laser"]');
+        click('[data-part="comm-electra-marco"]');
+        const firstModuleFull = r.habitat.length === 4;
+        const insertionColorsDiffer = getComputedStyle(document.querySelector('.add-stage[data-type="booster"]')).backgroundColor !==
+          getComputedStyle(document.querySelector('.add-stage[data-type="habitat"]')).backgroundColor;
+        click('.add-stage[data-type="habitat"]');
+        const missionModuleFocused = ASTRO.selectedKey() === 'habitat-1';
+        const removalSymbol = document.querySelector('[data-remove-module="habitat-1"]').textContent.codePointAt(0) === 215;
+        click('[data-part="comm-electra-marco"]');
+        click('[data-remove-module="habitat-1"]');
+        const removalBlocked = r.missionModules === 2 && r.habitat.length === 5;
+        click('[data-assembly-action="addMissionModule"]');
+        const limitReached = r.missionModules === 3 && document.querySelector('[data-assembly-action="addMissionModule"]').disabled;
+        const gapControls = [...document.querySelectorAll('#stack-overlay [data-insert]')];
+        const gapControlsAtLimit = gapControls.length === 5 && gapControls.every(button => button.disabled);
+        click('#stack-overlay [data-insert]');
+        const insertionBlockedAtLimit = r.missionModules === 3 && r.stages.length === 1;
+        click('[data-part="comm-electra-marco"]');
+        click('[data-part="comm-dsoc-laser"]');
+        click('[data-part="edl-aspire-loftid"]');
+        click('[data-part="edl-trn-medli2"]');
+        click('[data-remove-module="habitat-1"]');
+        click('[data-remove-module="habitat-1"]');
+        return {
+          insertionColorsDiffer,
+          missionModuleFocused,
+          removalSymbol,
+          gapControlsAtLimit,
+          insertionBlockedAtLimit,
+          cruiseMassUnchanged: before === cruiseMass,
+          descentIncluded: cruiseMass !== descentMass,
+          firstModuleFull,
+          removalBlocked,
+          limitReached,
+          returnedToFirstModule: r.missionModules === 1,
+        };
+      })()`,
+    }, sessionId);
+    const failedAssemblyChecks = Object.entries(assemblyChecks.result?.value ?? { evaluated: false }).filter(([, passed]) => !passed);
+    for (const [check] of failedAssemblyChecks) errors.push(`Rocket assembly failed: ${check}`);
+    await click('#assembly-next');
+    await waitFor(`ASTRO.selectedKey() === 'cabin' && !document.querySelector('#launch-button').hidden`, 'cabin and launch review');
+    await waitFor(`[
+      ['booster', 'done', 'rgb(232, 150, 120)'],
+      ['habitat', 'done', 'rgb(126, 218, 194)'],
+      ['cabin', 'active', 'rgb(182, 140, 240)'],
+    ].every(([key, state, color]) => {
+      const tab = document.querySelector('#assembly-stepper [data-assembly-step="' + key + '"].' + state);
+      if (!tab) return false;
+      const style = getComputedStyle(tab);
+      return state === 'active' ? style.backgroundImage.includes(color) : style.backgroundColor === color;
+    })`, 'salmon, green and lilac assembly step backgrounds');
+    console.log('  Assembly stepper: all three backgrounds verified.');
     // The launch pad cutscene, jumped to its end (FLT-01 hung it forever).
     await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_LAUNCH_JUMP = 1e6; window.ASTRO.launchPad().then(() => { window.__smokePad = true; })` }, sessionId);
     await waitFor(`window.__smokePad === true`, 'the launch pad to finish', 15000);
@@ -305,6 +392,32 @@ async function runAudit(cdp, baseUrl, viewports) {
   await auditAllViewports('11-surface');
 
   if (smoke) {
+    // Opening an EVA minigame must keep its modal visible after the E key is released.
+    await click('[data-crew="lucas"]');
+    await waitFor(`window.ASTRO_SURFACE.state.crew === 'lucas' && !!window.ASTRO_SURFACE.world()?.avatar`, 'Lucas on the surface');
+    await delay(300);
+    await cdp.send('Runtime.evaluate', {
+      expression: `document.querySelector('#surface-view canvas')?.requestPointerLock()`, userGesture: true,
+    }, sessionId);
+    await waitFor(`!!document.pointerLockElement`, 'surface pointer lock', 3000);
+    const lucasTasks = await cdp.send('Runtime.evaluate', {
+      expression: `window.ASTRO_SIM.surf.tasks.filter(item => item.crew === 'lucas').map(item => item.id)`, returnByValue: true,
+    }, sessionId);
+    for (const id of lucasTasks.result?.value || []) {
+      await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_SURFACE.goTo(${JSON.stringify(id)})` }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
+      await delay(800);
+      const eva = await cdp.send('Runtime.evaluate', {
+        expression: `({ open: document.getElementById('minigame-dialog').open,
+          playing: window.ASTRO_RUN.playing, stage: document.getElementById('minigame-stage')?.childElementCount })`, returnByValue: true,
+      }, sessionId);
+      if (!eva.result?.value?.open || eva.result.value.playing !== id || !eva.result.value.stage) {
+        errors.push(`Lucas EVA modal closed or failed to mount: ${JSON.stringify({ task: id, state: eva.result?.value })}`);
+      }
+      await cdp.send('Runtime.evaluate', { expression: `document.getElementById('minigame-dialog').close()` }, sessionId);
+      await delay(100);
+    }
     // The player's experiments (GAME-01 threw on completion), then boarding and the results screen.
     await waitFor(`window.ASTRO_SURFACE?.running?.()`, 'the surface to run', 12000);
     const done = await cdp.send('Runtime.evaluate', {
@@ -376,29 +489,3 @@ main().catch(err => {
   console.error(err);
   process.exit(1);
 });
-    // Opening an EVA minigame must keep its modal visible after the E key is released.
-    await click('[data-crew="lucas"]');
-    await waitFor(`window.ASTRO_SURFACE.state.crew === 'lucas' && !!window.ASTRO_SURFACE.world()?.avatar`, 'Lucas on the surface');
-    await delay(300);
-    await cdp.send('Runtime.evaluate', {
-      expression: `document.querySelector('#surface-view canvas')?.requestPointerLock()`, userGesture: true,
-    }, sessionId);
-    await waitFor(`!!document.pointerLockElement`, 'surface pointer lock', 3000);
-    const lucasTasks = await cdp.send('Runtime.evaluate', {
-      expression: `window.ASTRO_SIM.surf.tasks.filter(item => item.crew === 'lucas').map(item => item.id)`, returnByValue: true,
-    }, sessionId);
-    for (const id of lucasTasks.result?.value || []) {
-      await cdp.send('Runtime.evaluate', { expression: `window.ASTRO_SURFACE.goTo(${JSON.stringify(id)})` }, sessionId);
-      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
-      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'e', code: 'KeyE', windowsVirtualKeyCode: 69 }, sessionId);
-      await delay(800);
-      const eva = await cdp.send('Runtime.evaluate', {
-        expression: `({ open: document.getElementById('minigame-dialog').open,
-          playing: window.ASTRO_RUN.playing, stage: document.getElementById('minigame-stage')?.childElementCount })`, returnByValue: true,
-      }, sessionId);
-      if (!eva.result?.value?.open || eva.result.value.playing !== id || !eva.result.value.stage) {
-        errors.push(`Lucas EVA modal closed or failed to mount: ${JSON.stringify({ task: id, state: eva.result?.value })}`);
-      }
-      await cdp.send('Runtime.evaluate', { expression: `document.getElementById('minigame-dialog').close()` }, sessionId);
-      await delay(100);
-    }
