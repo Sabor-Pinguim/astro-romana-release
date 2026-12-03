@@ -221,24 +221,13 @@
 
     let phase = 'ready', time = 0, fixed = !L.fixAt, aim = null, landed = null, dragging = false, cache = null;
     const keys = new Map(); // code → seconds held
-    const padHolds = [];
 
     const readout = ui.readout(['time', 'dist', 'range']);
     const mTime = ui.meter('');
     const legend = ui.el('div', 'mg-legend hs2-legend');
     const controls = ui.el('div', 'mg-controls hs2-controls');
-    const pad = ui.el('div', 'mg-pad hs2-pad');
-    const DIRS = [['←', -1, 0, 'moveLeft'], ['↑', 0, -1, 'moveUp'], ['↓', 0, 1, 'moveDown'], ['→', 1, 0, 'moveRight']];
-    const padRow = ui.el('div');
-    DIRS.forEach(([glyph, dx, dy, aria]) => {
-      const b = ui.el('button', '', glyph);
-      b.type = 'button'; b.dataset.aria = aria;
-      padHolds.push({ dx, dy, hold: ui.hold(b, on => { if (on) startIfReady(); }) });
-      padRow.append(b);
-    });
-    pad.append(padRow);
     const main = ui.button('', 'primary', () => (phase === 'ready' ? start() : land(false)));
-    controls.append(pad, main);
+    controls.append(main);
     host.body.append(readout.node, cv.node, mTime.node, legend, controls);
 
     const circleCenter = () => (fixed ? L.center : [0, 0]);
@@ -402,7 +391,6 @@
       cv.node.setAttribute('aria-label', t('canvasAria'));
       legend.replaceChildren(...[['hs2-sw-target', 'legendTarget'], ['hs2-sw-range', 'legendRange'], ['hs2-sw-aim', 'legendAim'], ['hs2-sw-hazard', 'legendHazard'], ...(P.shadows ? [['hs2-sw-shadow', 'legendShadow']] : [])]
         .map(([cls, key]) => { const s = ui.el('span'); s.append(ui.el('i', cls), document.createTextNode(t(key, { clear: U().distanceM(CLEAR_M) }))); return s; }));
-      pad.querySelectorAll('button').forEach(b => b.setAttribute('aria-label', t(b.dataset.aria)));
     }
 
     function render(status) {
@@ -414,7 +402,6 @@
       mTime.set(phase === 'ready' ? 1 : left / P.time, left < 3 ? 'danger' : 'warn');
       main.textContent = phase === 'ready' ? t('startBtn', { s: P.time }) : fixed ? t('landBtn') : t('waitFixBtn');
       main.disabled = !host.active || (phase === 'live' && (!fixed || !aim));
-      pad.querySelectorAll('button').forEach(b => { b.disabled = !host.active || phase === 'done'; });
       if (status) host.status(status);
       draw();
     }
@@ -437,7 +424,6 @@
       }
       let mx = 0, my = 0;
       keys.forEach((held, code) => { keys.set(code, held + dt); if (held + dt > 0.16) { const d = KEYS[code]; mx += d[0]; my += d[1]; } });
-      padHolds.forEach(p => { if (p.hold.on) { mx += p.dx; my += p.dy; } });
       if (mx || my) {
         const base = aim || circleCenter();
         const k = (AIM_SPEED_MS * dt) / Math.hypot(mx, my);

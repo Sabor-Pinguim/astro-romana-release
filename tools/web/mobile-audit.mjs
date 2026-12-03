@@ -211,8 +211,6 @@ async function runAudit(cdp, baseUrl, viewports) {
   await auditAllViewports('02-lobby-mode');
 
   await click('#mode-solo-btn');
-  await waitFor(`!document.querySelector('#lobby-step-mode').hidden && !document.querySelector('#lobby-next').hidden`, 'solo selected before confirmation');
-  await click('#lobby-next');
   await waitFor(`!document.querySelector('#lobby-step-difficulty').hidden`, '#lobby-step-difficulty');
   await auditAllViewports('03-lobby-difficulty');
 
