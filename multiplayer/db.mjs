@@ -70,10 +70,15 @@ CREATE INDEX IF NOT EXISTS idx_sec_created ON security_events(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit(created_at DESC);
 `;
 
-const where = ({ difficulty, site }) => {
+const where = ({ difficulty, site, players }) => {
   const clauses = [], params = [];
   if (difficulty && difficulty !== 'all') { clauses.push('m.difficulty = ?'); params.push(difficulty); }
   if (site && site !== 'all') { clauses.push('m.site = ?'); params.push(site); }
+  const pc = Number(players);
+  if (players && players !== 'all' && Number.isInteger(pc) && pc >= 1 && pc <= 4) {
+    clauses.push('m.player_count = ?');
+    params.push(pc);
+  }
   return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
 };
 
@@ -131,14 +136,14 @@ export function openDatabase(dbPath = ':memory:') {
       const res = delMission.run(String(id || ''));
       return { deleted: res.changes > 0 };
     },
-    getMissionLeaderboard({ difficulty = 'all', site = 'all', limit = 25 } = {}) {
-      const w = where({ difficulty, site });
+    getMissionLeaderboard({ difficulty = 'all', site = 'all', players = 'all', limit = 25 } = {}) {
+      const w = where({ difficulty, site, players });
       const rows = db.prepare(`SELECT m.id, m.room_code AS roomCode, m.mode, m.site, m.difficulty, m.grade, m.team_score AS teamScore, m.tasks_done AS tasksDone, m.tasks_total AS tasksTotal, m.stranded_cnt AS strandedCount, m.player_count AS playerCount, m.created_at AS createdAt, m.experiments, m.run_seed AS runSeed, m.score_mult AS scoreMultiplier, m.verified FROM missions m ${w.sql} ORDER BY m.team_score DESC, m.created_at DESC LIMIT ?`).all(...w.params, limit);
       const parse = text => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
       return rows.map(r => ({ ...r, verified: !!r.verified, experiments: parse(r.experiments), players: playersOf.all(r.id).map(p => ({ ...p, stranded: !!p.stranded })) }));
     },
-    getPlayerLeaderboard({ difficulty = 'all', site = 'all', limit = 25 } = {}) {
-      const w = where({ difficulty, site });
+    getPlayerLeaderboard({ difficulty = 'all', site = 'all', players = 'all', limit = 25 } = {}) {
+      const w = where({ difficulty, site, players });
       return db.prepare(`SELECT (SELECT p2.player_name FROM mission_players p2 JOIN missions m2 ON m2.id = p2.mission_id WHERE LOWER(p2.player_name) = LOWER(p.player_name) ORDER BY m2.created_at DESC, p2.id DESC LIMIT 1) AS playerName,
           MAX(p.score) AS bestScore, SUM(p.score) AS totalScore, COUNT(*) AS missions, MAX(m.created_at) AS lastPlayedAt,
           (SELECT p3.grade FROM mission_players p3 WHERE LOWER(p3.player_name) = LOWER(p.player_name) ORDER BY p3.score DESC, p3.id DESC LIMIT 1) AS bestGrade,

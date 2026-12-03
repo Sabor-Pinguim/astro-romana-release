@@ -11,6 +11,14 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.15.6] - 2026-12-02
+
+### Added
+- **Leaderboard player-count filter (`multiplayer/db.mjs`, `multiplayer/server.mjs`, `index.html`, `web/net.js`, `web/app.js`, `web/locales/{en,pt,es}.js`, `multiplayer/admin/admin.js` — room server `1.1.3`):** Added `players=all|1|2|3|4` filtering across `/api/leaderboard`, `/api/admin/leaderboard`, the in-game Leaderboard screen (while keeping `All` as the overall view), and the admin Leaderboard tab (with difficulty/site/size filters and `Stranded` badges).
+
+### Changed
+- **Stranded crew scoring penalty (`multiplayer/mission.mjs`, `web/app.js`, `multiplayer/test/mission.test.mjs`):** Each stranded astronaut now zeroes their own score and applies a −25% penalty (`STRANDED_TEAM_PENALTY = 0.25`) to the remaining crew and shared bonuses while capping mission grade below `S+`; if every human player is left stranded on Mars, the mission scores `0` (`F`) so AI bots cannot carry an unrescued human onto the podium.
+
 ## [1.15.5] - 2026-12-02
 
 ### Changed

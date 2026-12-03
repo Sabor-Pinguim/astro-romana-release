@@ -246,8 +246,13 @@ export async function startServer(config = loadConfig(), { log = console.log, on
         return json(req, res, 200, { security: db.listSecurityEvents(limit), audit: db.listAdminAudit(limit) });
       }
       if (path === '/api/admin/leaderboard' && get) {
-        const limit = Math.min(100, Math.max(1, Math.trunc(Number(url.searchParams.get('limit'))) || 50));
-        return json(req, res, 200, { entries: db.getMissionLeaderboard({ limit }) });
+        const q = url.searchParams;
+        const difficulty = DIFFICULTIES.includes(q.get('difficulty')) ? q.get('difficulty') : 'all';
+        const site = SITES.includes(q.get('site')) ? q.get('site') : 'all';
+        const rawPlayers = q.get('players');
+        const players = ['1', '2', '3', '4'].includes(rawPlayers) ? rawPlayers : 'all';
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(q.get('limit'))) || 50));
+        return json(req, res, 200, { entries: db.getMissionLeaderboard({ difficulty, site, players, limit }) });
       }
       const adminLb = /^\/api\/admin\/leaderboard\/([^/]+)$/.exec(path);
       if (adminLb && req.method === 'DELETE') {
@@ -297,8 +302,10 @@ export async function startServer(config = loadConfig(), { log = console.log, on
         const q = url.searchParams, tab = q.get('tab') === 'players' ? 'players' : 'missions';
         const difficulty = DIFFICULTIES.includes(q.get('difficulty')) ? q.get('difficulty') : 'all';
         const site = SITES.includes(q.get('site')) ? q.get('site') : 'all';
+        const rawPlayers = q.get('players');
+        const players = ['1', '2', '3', '4'].includes(rawPlayers) ? rawPlayers : 'all';
         const limit = Math.min(50, Math.max(1, Math.trunc(Number(q.get('limit'))) || 25));
-        const filters = { difficulty, site, limit };
+        const filters = { difficulty, site, players, limit };
         return json(req, res, 200, { tab, entries: tab === 'players' ? db.getPlayerLeaderboard(filters) : db.getMissionLeaderboard(filters) });
       }
       if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });

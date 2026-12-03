@@ -3926,22 +3926,28 @@
       const timeBonus = Math.round(surf.timerSec * 0.08);
 
       // Each astronaut computes their individual score first. If an astronaut is left behind on Mars,
-      // their score is zeroed (0 pts), and the team total is the sum of the astronauts' points plus shared flight/time bonuses,
-      // so the team's score drops strictly through the stranded astronaut's lost points.
+      // their score is zeroed (0 pts) and every other seat + shared bonus takes a -25% penalty per stranded astronaut
+      // (game-balance). If every human player is left behind, the mission fails rescue with 0 pts and grade F.
+      const STRANDED_TEAM_PENALTY = 0.25;
       const rawScores = {
         helena: Math.round(210 + flight.stability * 1.1 + edlBonus * 4 + (expPts('helena') ?? (surf.completed.has('H-S1') ? 60 : 0))),
         lucas: Math.round(200 + (d.powerDeficit ? 10 : 45) + (expPts('lucas') ?? (surf.completed.has('L-S1') ? 130 : 25))),
         oscar: Math.round(195 + (d.hasDish ? 45 : 15) + (expPts('oscar') ?? (surf.completed.has('O-S1') ? 130 : 25))),
         maya: Math.round(200 + scienceBonus * 4 + (expPts('maya') ?? (surf.completed.has('M-S1') ? 145 : 25))),
       };
-      const helenaPts = strandedSet.has('helena') ? 0 : rawScores.helena;
-      const lucasPts = strandedSet.has('lucas') ? 0 : rawScores.lucas;
-      const oscarPts = strandedSet.has('oscar') ? 0 : rawScores.oscar;
-      const mayaPts = strandedSet.has('maya') ? 0 : rawScores.maya;
-      const lostFromStranded = (rawScores.helena - helenaPts) + (rawScores.lucas - lucasPts) + (rawScores.oscar - oscarPts) + (rawScores.maya - mayaPts);
+      const humanSeats = net.mode === 'solo' ? ['helena'] : net.peers.map(p => p.seat);
+      const allHumansStranded = humanSeats.length > 0 && humanSeats.every(s => strandedSet.has(s));
+      const strandedFactor = allHumansStranded ? 0 : Math.max(0, 1 - strandedCount * STRANDED_TEAM_PENALTY);
+      const helenaPts = strandedSet.has('helena') ? 0 : Math.round(rawScores.helena * strandedFactor);
+      const lucasPts = strandedSet.has('lucas') ? 0 : Math.round(rawScores.lucas * strandedFactor);
+      const oscarPts = strandedSet.has('oscar') ? 0 : Math.round(rawScores.oscar * strandedFactor);
+      const mayaPts = strandedSet.has('maya') ? 0 : Math.round(rawScores.maya * strandedFactor);
+      const unpenalizedTotal = rawScores.helena + rawScores.lucas + rawScores.oscar + rawScores.maya + Math.round(flight.score * 2.5 + timeBonus);
       const crewSum = helenaPts + lucasPts + oscarPts + mayaPts;
-      const total = Math.max(0, Math.round(crewSum + flight.score * 2.5 + timeBonus));
-      const grade = total >= 1150 ? 'S+' : total >= 950 ? 'A' : total >= 740 ? 'B' : 'C';
+      const sharedBonus = Math.round((flight.score * 2.5 + timeBonus) * strandedFactor);
+      const total = allHumansStranded ? 0 : Math.max(0, crewSum + sharedBonus);
+      const lostFromStranded = Math.max(0, unpenalizedTotal - total);
+      const grade = allHumansStranded ? 'F' : (total >= 1150 && !strandedCount ? 'S+' : total >= 950 ? 'A' : total >= 740 ? 'B' : 'C');
       const scored = Math.round(total * mult);
 
       $('#results-rank-letter').textContent = grade;
@@ -4520,7 +4526,7 @@
   });
 
   // ---- Leaderboards (Server SQLite Co-op + Local Solo localStorage) ----------------------------------------
-  const lbState = { source: 'server', tab: 'missions', difficulty: 'all', site: 'all' };
+  const lbState = { source: 'server', tab: 'missions', difficulty: 'all', site: 'all', players: 'all' };
   let leaderboardReturnScreen = 'menu';
   let lastSubmittedMissionId = '';
 
@@ -4588,16 +4594,18 @@
   function syncLeaderboardControls() {
     $$('#lb-source [data-lb-source]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lbSource === lbState.source)));
     $$('#lb-tab [data-lb-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lbTab === lbState.tab)));
-    const diffSel = $('#lb-filter-difficulty'), siteSel = $('#lb-filter-site');
+    const diffSel = $('#lb-filter-difficulty'), siteSel = $('#lb-filter-site'), playersSel = $('#lb-filter-players'), playersWrap = $('#lb-filter-players-wrap');
     if (diffSel) diffSel.value = lbState.difficulty;
     if (siteSel) siteSel.value = lbState.site;
+    if (playersSel) playersSel.value = lbState.players;
+    if (playersWrap) playersWrap.hidden = lbState.source === 'solo';
   }
 
   let leaderboardSnapshot = null, leaderboardLoading = false, leaderboardFailed = false;
   let leaderboardUsesLegacyApi = false;
   let leaderboardRequest = 0;
-  const leaderboardFilters = () => ({ tab: lbState.tab, difficulty: lbState.difficulty, site: lbState.site, limit: 25 });
-  const leaderboardFilterKey = ({ tab, difficulty, site }) => `${tab}:${difficulty}:${site}`;
+  const leaderboardFilters = () => ({ tab: lbState.tab, difficulty: lbState.difficulty, site: lbState.site, players: lbState.source === 'solo' ? 'all' : lbState.players, limit: 25 });
+  const leaderboardFilterKey = ({ tab, difficulty, site, players = 'all' }) => players === 'all' ? `${tab}:${difficulty}:${site}` : `${tab}:${difficulty}:${site}:${players}`;
   function renderLeaderboardScreen() {
     syncLeaderboardControls();
     const list = $('#leaderboard-list'), status = $('#leaderboard-status');
@@ -4614,24 +4622,27 @@
   }
   async function loadLeaderboardScreen(force = true) {
     const filters = leaderboardFilters(), key = leaderboardFilterKey(filters);
-    if (!force && (!leaderboardUsesLegacyApi || lbState.source !== 'server' || leaderboardLoading || leaderboardSnapshot?.[key])) {
+    const hasCached = Boolean(leaderboardSnapshot?.[key]);
+    if (!force && (lbState.source !== 'server' || leaderboardLoading || (hasCached && (!leaderboardUsesLegacyApi || filters.players === 'all')))) {
       renderLeaderboardScreen();
       return;
     }
+    if (lbState.source !== 'server') { renderLeaderboardScreen(); return; }
     const request = ++leaderboardRequest;
     leaderboardLoading = true; leaderboardFailed = false;
     renderLeaderboardScreen();
     try {
-      const response = await net.getLeaderboardSnapshot?.(filters);
+      const response = filters.players !== 'all'
+        ? await net.getLeaderboard?.(filters)
+        : await net.getLeaderboardSnapshot?.(filters);
       if (request !== leaderboardRequest) return;
       if (response?.snapshot) {
-        leaderboardSnapshot = response.snapshot;
+        leaderboardSnapshot = { ...(force ? {} : leaderboardSnapshot), ...response.snapshot };
         leaderboardUsesLegacyApi = false;
       } else if (Array.isArray(response?.entries)) {
-        // Older servers ignore the snapshot flag and return just the requested ranking.
-        if (force || !leaderboardUsesLegacyApi) leaderboardSnapshot = {};
+        if (force || (!leaderboardSnapshot)) leaderboardSnapshot = {};
         leaderboardSnapshot[key] = response.entries;
-        leaderboardUsesLegacyApi = true;
+        if (filters.players === 'all') leaderboardUsesLegacyApi = true;
       } else {
         throw new Error('Leaderboard response unavailable');
       }
@@ -4660,6 +4671,7 @@
   $$('#lb-tab [data-lb-tab]').forEach(b => b.addEventListener('click', () => { lbState.tab = b.dataset.lbTab; void loadLeaderboardScreen(false); }));
   $('#lb-filter-difficulty')?.addEventListener('change', e => { lbState.difficulty = e.target.value; void loadLeaderboardScreen(false); });
   $('#lb-filter-site')?.addEventListener('change', e => { lbState.site = e.target.value; void loadLeaderboardScreen(false); });
+  $('#lb-filter-players')?.addEventListener('change', e => { lbState.players = e.target.value; void loadLeaderboardScreen(false); });
 
   window.addEventListener('astro:lang', () => {
     selectWorld(state.world);
