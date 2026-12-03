@@ -281,8 +281,7 @@
     eyebrow: t(`lobby.setup.steps.${step}.eyebrow`),
     title: t(`lobby.setup.steps.${step}.title`),
     back: t(`lobby.setup.steps.${step}.back`),
-    next: step === 'mode' && (!soloSelected || mpExpanded || net.mode !== 'solo')
-      ? null : t(`lobby.setup.steps.${step}.next`),
+    next: step === 'mode' ? null : t(`lobby.setup.steps.${step}.next`),
     hint: t(`lobby.setup.steps.${step}.hint`),
   });
   const formatSurfaceClock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -964,11 +963,6 @@
       $('#detail-status').textContent=seatStatus(p.id).text;
       $('#detail-specialties').innerHTML=p.tags.map((label,i)=>specialtyIcon(p,label,i)).join('');
       $('#detail-extra').innerHTML=`<div class="perk"><strong>${p.perk}</strong><p>${p.perkText}</p></div>`;
-      const bio=$('#crew-bio-card');
-      if(bio){
-        bio.style.setProperty('--crew',p.color);
-        bio.innerHTML=`<div class="crew-bio-head"><span class="crew-bio-role">${esc(p.role)}</span><span class="crew-bio-perk-tag">${esc(p.perk)}</span></div><p class="crew-bio-quote">“${esc(p.quote)}”</p><p class="crew-bio-perk">${esc(p.perkText)}</p>`;
-      }
       const canTake=net.mode!=='solo'&&net.joinable&&!seatStatus(p.id).player;
       seatAction.innerHTML=canTake?`<button class="invite" type="button" aria-label="${t('lobby.takeSeatBtn')}: ${esc(p.name)}">${t('lobby.takeSeatBtn')}</button>`:'';
       seatAction.querySelector('button')?.addEventListener('click',()=>net.setSeat(p.id));
@@ -2267,7 +2261,7 @@
     soloSelected = true;
     syncMpExpansionUI();
     if(net.mode!=='solo'){void leaveRoomToMenu();return;}
-    renderLobbyStepper();
+    setLobbyStep('difficulty');
   });
   $('[data-mode-card="solo"]')?.addEventListener('click', e => {
     if (e.target.closest('button, input, a, label')) return;

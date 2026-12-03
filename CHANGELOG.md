@@ -11,6 +11,13 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.3] - 2026-12-03
+
+### Fixed
+- **Emote wheel custom geometric SVG icons (`web/emotes.js`, `web/emotes.css`):** Replaced all system emojis across basic emotes, role actions, and learned solo/duo poses with custom low-poly geometric SVG icons matching the game's visual identity.
+- **Lobby crew selection & singleplayer flow (`index.html`, `web/app.js`, `web/locales/{en,pt,es}.js`):** Removed `#crew-bio-card` from step 05 to eliminate vertical scroll on crew selection, restored automatic progression from Singleplayer mode straight to mission difficulty, and removed trailing `→` arrows from the Singleplayer/Multiplayer buttons.
+- **Minigame list scroll & H-S2 controls (`web/minigames.css`, `web/minigames/o-s1.css`, `web/minigames/h-s2.js`, `web/minigames/h-s2.css`):** Fixed `.mg-list` / `.os1-list` collapsing to a single visible item inside `fit-content` dialogs on landscape mobile, and removed the redundant directional pad / side controls column from Helena's precision landing minigame (`H-S2`).
+
 ## [1.17.2] - 2026-12-03
 - Enumerate propulsion combinations with the gameplay telemetry calculation and record Normal and Hard outcomes, including regression cases for oversized upper stages.
 
