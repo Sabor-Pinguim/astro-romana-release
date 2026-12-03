@@ -225,7 +225,8 @@
     eyebrow: t(`lobby.setup.steps.${step}.eyebrow`),
     title: t(`lobby.setup.steps.${step}.title`),
     back: t(`lobby.setup.steps.${step}.back`),
-    next: step === 'mode' ? null : t(`lobby.setup.steps.${step}.next`),
+    next: step === 'mode' && (!soloSelected || mpExpanded || net.mode !== 'solo')
+      ? null : t(`lobby.setup.steps.${step}.next`),
     hint: t(`lobby.setup.steps.${step}.hint`),
   });
   const formatSurfaceClock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -404,6 +405,7 @@
     if (next) {
       refreshRoomBrowser();
       if (focus) ($('#mp-player-name') || $('#mp-name-edit') || $('#lobby-back'))?.focus();
+        $(`#site-cards [data-site="${state.site}"]`)?.focus({preventScroll:true});
     } else if (focus) {
       $('#mode-mp-btn')?.focus();
     }
@@ -859,6 +861,7 @@
       return `<span class="tag room-player${isYou?' is-you':''}">${esc(pName)}${kick}</span>`;
     }).join('');
     const roomLabel=formatRoomName(net.roomName);
+      $(`#difficulty-buttons [data-difficulty="${state.difficulty}"]`)?.focus({preventScroll:true});
     panel.innerHTML=`<div class="room-head"><span class="micro">${t('lobby.room.label')}</span><strong class="room-code">${esc(net.code)}</strong>${roomLabel?`<span class="tag">${esc(roomLabel)}</span>`:''}${net.hasPassword?`<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>`:''}${net.isPrivate?`<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>`:''}<button class="button" type="button" id="room-copy">${t('lobby.room.copyLink')}</button></div><span class="room-note">${lost?t('lobby.room.reconnecting'):net.isHost?t('lobby.room.hostNote'):t('lobby.room.guestNote')}</span>${!nameLocked?`<div class="room-name-edit"><span class="micro">${t('lobby.roomBrowser.playerNameLabel')}</span><input class="mp-input" id="room-player-name" maxlength="20" autocomplete="nickname" placeholder="${esc(t('lobby.roomBrowser.playerNamePlaceholder'))}"><button class="button secondary" type="button" id="room-name-confirm">${t('lobby.roomBrowser.confirmNameBtn')}</button></div>`:''}<div class="room-players"><span class="micro">${t('lobby.room.playersLabel')}</span><div class="room-player-list">${playersHtml}</div></div><button class="button primary room-leave-btn" type="button" id="room-leave">${t('lobby.room.leave')}</button>`;
     $('#room-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(net.link);toast(t('lobby.room.linkCopied'));}catch{prompt(t('lobby.room.copyPrompt'),net.link);}});
     $('#room-leave').addEventListener('click',()=>{leaveRoomToMenu();});
@@ -1811,7 +1814,6 @@
     const w = button.dataset.world;
     selectWorld(w);
     syncSetup();
-    if(w === 'mars' && state.lobbyStep === 'destination') goToLandingSite();
   }));
   function requestGameFullscreen() {
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
@@ -1895,7 +1897,7 @@
     soloSelected = true;
     syncMpExpansionUI();
     if(net.mode!=='solo'){void leaveRoomToMenu();return;}
-    setLobbyStep('difficulty');
+    renderLobbyStepper();
   });
   $('[data-mode-card="solo"]')?.addEventListener('click', e => {
     if (e.target.closest('button, input, a, label')) return;
@@ -1907,7 +1909,8 @@
   });
   $('#lobby-next').addEventListener('click',()=>{
     if(net.isGuest)return;
-    if(state.lobbyStep==='difficulty')setLobbyStep('destination');
+    if(state.lobbyStep==='mode' && soloSelected && !mpExpanded && net.mode==='solo')setLobbyStep('difficulty');
+    else if(state.lobbyStep==='difficulty')setLobbyStep('destination');
     else if(state.lobbyStep==='destination')goToLandingSite();
     else if(state.lobbyStep==='site')setLobbyStep('crew');
     else if(state.lobbyStep==='crew')showScreen('planner');

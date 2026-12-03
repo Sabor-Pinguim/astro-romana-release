@@ -211,18 +211,26 @@ async function runAudit(cdp, baseUrl, viewports) {
   await auditAllViewports('02-lobby-mode');
 
   await click('#mode-solo-btn');
+  await waitFor(`!document.querySelector('#lobby-step-mode').hidden && !document.querySelector('#lobby-next').hidden`, 'solo selected before confirmation');
+  await click('#lobby-next');
   await waitFor(`!document.querySelector('#lobby-step-difficulty').hidden`, '#lobby-step-difficulty');
   await auditAllViewports('03-lobby-difficulty');
 
-  await click('[data-lobby-step="destination"]');
+  await click('[data-difficulty="normal"]');
+  await waitFor(`!document.querySelector('#lobby-step-difficulty').hidden`, 'difficulty selected before confirmation');
+  await click('#lobby-next');
   await waitFor(`!document.querySelector('#lobby-step-destination').hidden`, '#lobby-step-destination');
   await auditAllViewports('04-lobby-destination');
 
-  await click('[data-lobby-step="site"]');
+  await click('[data-world="mars"]');
+  await waitFor(`!document.querySelector('#lobby-step-destination').hidden`, 'destination selected before confirmation');
+  await click('#lobby-next');
   await waitFor(`!document.querySelector('#lobby-step-site').hidden`, '#lobby-step-site');
   await auditAllViewports('05-lobby-site');
 
-  await click('[data-lobby-step="crew"]');
+  await click('#site-cards [data-site]');
+  await waitFor(`!document.querySelector('#lobby-step-site').hidden`, 'landing site selected before confirmation');
+  await click('#lobby-next');
   await waitFor(`!document.querySelector('#lobby-step-crew').hidden`, '#lobby-step-crew');
   await auditAllViewports('06-lobby-crew');
 

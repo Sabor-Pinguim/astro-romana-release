@@ -11,6 +11,10 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.16.3] - 2026-12-03
+- Keep solo mode, difficulty, destination and landing-site selections on their current screens until Continue is pressed.
+- Exercise the selection and confirmation flow in the browser audit.
+
 ## [1.16.2] - 2026-12-03
 - Show each astronaut's role, quote and mission perk with faceted specialty badges.
 
