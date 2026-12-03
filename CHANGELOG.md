@@ -11,6 +11,33 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.2] - 2026-12-03
+- Enumerate propulsion combinations with the gameplay telemetry calculation and record Normal and Hard outcomes, including regression cases for oversized upper stages.
+
+## [1.17.1] - 2026-12-03
+- Open the six-step Dr. Roman guide automatically on a solo player's first visit, advance on completed actions and wait for Done on Cabin bonuses.
+- Float the guide beside highlighted controls or near a screen edge, preserve readable compact layouts and frame Dr. Roman's face and torso.
+- Cover the starter combination and automatic guide in the browser audit.
+
+## [1.17.0] - 2026-12-03
+- Split assembly into Propulsion, Mission Modules and Cabin, with module capacity, equipment filters, crew bonuses and landing cargo accounting.
+- Add numbered stage selectors, separate Sets and Fins tabs, saturated insertion controls, an active 3D module outline and a muted rocket minimap.
+- Preview complete rocket performance, install the cheapest viable upper stage, preserve working custom stages and flag unsuitable sets.
+- Increase the base budget to $300M, rebalance Raptor and RS-25, and require a working upper stage for Mars transfer on Normal and Hard.
+- Start new players with Merlin 1D and Falcon 9, small fins, and RL10 and Centaur III.
+
+## [1.16.3] - 2026-12-03
+- Keep solo mode, difficulty, destination and landing-site selections on their current screens until Continue is pressed.
+- Exercise the selection and confirmation flow in the browser audit.
+
+## [1.16.2] - 2026-12-03
+- Show each astronaut's role, quote and mission perk with faceted specialty badges.
+
+## [1.16.1] - 2026-12-03
+- Center the EVA departure confirmation and stack its actions on narrow screens.
+- Wait for pointer lock to release before opening an EVA experiment and notify the room only after the dialog opens. Cover Lucas's EVA dialogs in the mission smoke test.
+- Add a navigation beacon above the lander during EVA.
+
 ## [1.16.0] - 2026-12-03
 
 ### Added

@@ -546,6 +546,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const box = document.getElementById('wizard-nancy-view');
   if (!box) return;
   let view = null;
+  let portraitBounds = null;
   let loaded = false, loading = false, mixer = null, clips = {}, activeClip = null, holdTimer = 0, last = performance.now(), rafId = 0;
 
   function disposeView() {
@@ -598,6 +599,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       const holder = view.scene.getObjectByName('nancy_holder') || (() => { const g = new THREE.Group(); g.name = 'nancy_holder'; view.scene.add(g); return g; })();
       holder.clear();
       holder.add(model);
+      portraitBounds = new THREE.Box3().setFromObject(model);
       mixer = new THREE.AnimationMixer(model);
       for (const name of ['idle_loop', 'wave', 'salute', 'action_loop']) {
         const c = THREE.AnimationClip.findByName(gltf.animations, name);
@@ -631,9 +633,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
       if (!view) return;
       view.onResize = () => {
         const aspect = Math.max(0.65, view.camera.aspect || 1);
-        const d = 1.28 / Math.tan(THREE.MathUtils.degToRad(view.camera.fov / 2)) / Math.min(1.05, aspect * 1.05);
-        view.camera.position.set(0.05, 1.38, d);
-        view.camera.lookAt(0, 1.24, 0);
+        const height = portraitBounds ? portraitBounds.max.y - portraitBounds.min.y : 2;
+        const y = portraitBounds ? portraitBounds.max.y - height * .2 : 1.6;
+        const d = height * .29 / Math.tan(THREE.MathUtils.degToRad(view.camera.fov / 2)) / Math.min(1, aspect);
+        view.camera.position.set(0.05, y, d);
+        view.camera.lookAt(0, y, 0);
       };
       view.onResize();
     }
@@ -1013,7 +1017,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
 // Planner: the rocket the crew is building. Hull modules carry Attach_* nodes (the mounting points);
 // engines hang from Attach_Engines in the real cluster pattern, the tank stands on Attach_Tank,
 // one equipment module stands on each stage's Attach_Bay and up to 4 cabin modules sit on the cabin deck.
-// Empty mounting points glow amber and can be clicked; "+" buttons in the gaps insert a stage.
+// Empty mounting points glow amber and can be clicked to inspect their section.
 (async () => {
   const blueprint = document.querySelector('.blueprint'), ui = window.ASTRO;
   if (!ui) return;
@@ -1029,7 +1033,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const CABIN_SLOTS = [[-.28, .24], [.28, .24], [-.28, .80], [.28, .80]]; // x, y on the enlarged cabin decks
   const GAP = .36, TANK_CAP = 3.2;
   const padMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: .8, depthWrite: false });
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xfce8a6 }), selMat = new THREE.LineBasicMaterial({ color: 0xf59e0b });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xfce8a6 });
   const polygon = (r, n, mat) => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: n }, (_, k) => new THREE.Vector3(r * Math.cos(k * 2 * Math.PI / n), 0, r * Math.sin(k * 2 * Math.PI / n)))), mat);
   function mountPoint(r, info) {
     const g = new THREE.Group(), pad = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .014, 6), padMat);
@@ -1083,20 +1087,24 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     g.userData.top = attach(hull, 'Attach_Top', 1);
     return g;
   }
-  // The service mini-habitat is mandatory in the planner (r.habitatId); the null check only guards odd inputs.
-  async function habitat(r, parts, closed = false) {
+  // The inventory is shared. Fill the visible mounts in display order.
+  async function habitat(r, parts, closed, index) {
     const file = parts[r.habitatId]?.file || HULL.habitat;
     const mods = Array.isArray(r.habitat) ? r.habitat : [];
     const g = new THREE.Group(), hull = await hullOf(file, closed);
-    g.userData.module = 'habitat'; g.add(hull);
+    const key = index === 0 ? 'habitat' : `habitat-${index}`;
+    g.userData.module = key; g.add(hull);
     for (let k = 0; k < (closed ? 0 : HABITAT_SLOTS.length); k++) {
-      const [x, y] = HABITAT_SLOTS[k], id = mods[k];
+      const [x, y] = HABITAT_SLOTS[k], id = mods[index * HABITAT_SLOTS.length + k];
       if (id && parts[id]?.file) { const e = await loadGLB(parts[id].file); e.scale.setScalar(.58); e.position.set(x, y, 0); g.add(e); }
-      else { const m = mountPoint(.09, { module: 'habitat' }); m.position.set(x, y + .01, 0); g.add(m); }
+      else { const m = mountPoint(.09, { module: key }); m.position.set(x, y + .01, 0); g.add(m); }
     }
     g.userData.top = attach(hull, 'Attach_Top', 1.40);
     return g;
   }
+  const missionModules = (r, parts, closed) => r.habitatId
+    ? Array.from({ length: r.missionModules ?? 1 }, (_, index) => habitat(r, parts, closed, index)) : [];
+
   async function cabin(r, parts, closed = false) {
     const g = new THREE.Group();
     g.userData.module = 'cabin'; g.add(await hullOf(HULL.cabin, closed));
@@ -1115,7 +1123,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   // mounting points or selection rings. Exposed even if the planner's own WebGL view cannot initialize.
   window.ASTRO_BUILD_ROCKET = async (vehicle) => {
     const data = ui.data(), parts = data?.parts || {}, r = vehicle?.assembly ?? ui.state.rocket;
-    const groups = await Promise.all([...(vehicle?.boosterDetached ? [] : [booster(r, parts)]), ...r.stages.map((_, i) => stage(r, i, parts, true)), ...(r.habitatId ? [habitat(r, parts, true)] : []), cabin(r, parts, true)]);
+    const groups = await Promise.all([...(vehicle?.boosterDetached ? [] : [booster(r, parts)]), ...r.stages.map((_, i) => stage(r, i, parts, true)), ...missionModules(r, parts, true), cabin(r, parts, true)]);
     const rocket = new THREE.Group();
     let y = 0;
     for (const g of groups) {
@@ -1148,8 +1156,74 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   leadersSvg.setAttribute('aria-hidden', 'true');
   blueprint.appendChild(leadersSvg);
   const stack = new THREE.Group(); scene.add(stack);
+  // A separate mask follows the selected model's silhouette, including its tank, engines and fins.
+  const blueprintColors = getComputedStyle(blueprint);
+  const outlineColors = {
+    booster: blueprintColors.getPropertyValue('--rocket-propulsion').trim(),
+    habitat: blueprintColors.getPropertyValue('--rocket-mission').trim(),
+    cabin: blueprintColors.getPropertyValue('--rocket-cabin').trim(),
+  };
+  const OUTLINE_LAYER = 1;
+  const outlineSize = new THREE.Vector2();
+  const mask = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const maskMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const outlineScene = new THREE.Scene();
+  const outlineCamera = new THREE.Camera();
+  const outlineMaterial = new THREE.ShaderMaterial({
+    uniforms: { mask: { value: mask.texture }, pixel: { value: new THREE.Vector2() }, tint: { value: new THREE.Color(outlineColors.booster) } },
+    vertexShader: `
+      varying vec2 sampleUv;
+      void main() {
+        sampleUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D mask;
+      uniform vec2 pixel;
+      uniform vec3 tint;
+      varying vec2 sampleUv;
+      void main() {
+        float inside = texture2D(mask, sampleUv).a;
+        float edge = 0.0;
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            edge = max(edge, texture2D(mask, sampleUv + vec2(float(x), float(y)) * pixel).a);
+          }
+        }
+        gl_FragColor = vec4(tint, (edge - inside) * 0.9);
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const outlineQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), outlineMaterial);
+  outlineQuad.frustumCulled = false;
+  outlineScene.add(outlineQuad);
 
-  let key = '', build = 0, layout = [], gaps = [], focusKey = null;
+  function renderOutline() {
+    renderer.getDrawingBufferSize(outlineSize);
+    const { x: width, y: height } = outlineSize;
+    if (!width || !height) return;
+    mask.setSize(width, height);
+    const lineWidth = renderer.getPixelRatio() * 1.2;
+    outlineMaterial.uniforms.pixel.value.set(lineWidth / width, lineWidth / height);
+    renderer.setRenderTarget(mask);
+    camera.layers.set(OUTLINE_LAYER);
+    scene.overrideMaterial = maskMaterial;
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+    camera.layers.set(0);
+    renderer.setRenderTarget(null);
+    renderer.autoClear = false;
+    renderer.render(outlineScene, outlineCamera);
+    renderer.autoClear = true;
+  }
+
+
+  let key = '', build = 0, layout = [], focusKey = null;
   const center = new THREE.Vector3();
   const cameraCenter = new THREE.Vector3();
   let distance = 10, cameraDistance = 10;
@@ -1184,17 +1258,22 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (next === key) return;
     key = next;
     const id = ++build;
-    const groups = await Promise.all([booster(r, data.parts), ...r.stages.map((_, i) => stage(r, i, data.parts)), ...(r.habitatId ? [habitat(r, data.parts)] : []), cabin(r, data.parts)]);
+    const groups = await Promise.all([booster(r, data.parts), ...r.stages.map((_, i) => stage(r, i, data.parts)), ...missionModules(r, data.parts, false), cabin(r, data.parts)]);
     if (id !== build) return;
-    stack.clear(); layout = []; gaps = [];
+    stack.clear(); layout = [];
+    const selectedType = selected === 'cabin' ? 'cabin' : selected.startsWith('habitat') ? 'habitat' : 'booster';
+    outlineMaterial.uniforms.tint.value.set(selected === 'booster' ? 0xe05a33 : outlineColors[selectedType]);
     let y = 0;
     groups.forEach((g, i) => {
-      // A "+" inserts a middle stage below this module; none between the mini-habitat and the cabin above it.
-      if (i > 0) { if (!(g.userData.module === 'cabin' && groups[i - 1].userData.module === 'habitat')) gaps.push({ insert: i - 1, y: y + GAP / 2 }); y += GAP; }
+      if (i > 0) y += GAP;
       g.position.y = y; stack.add(g);
       const top = g.userData.top;
       layout.push({ key: g.userData.module, mid: y + top / 2, height: top });
-      if (g.userData.module === selected) { const ringR = g.userData.module === 'cabin' ? .86 : g.userData.module === 'habitat' ? .76 : .66; [0, top].forEach(h => { const p = polygon(ringR, 12, selMat); p.position.y = y + h; stack.add(p); }); }
+      if (g.userData.module === selected) {
+        g.traverse(object => {
+          if (object.isMesh && !object.userData.mount) object.layers.enable(OUTLINE_LAYER);
+        });
+      }
       y += top;
     });
     const box = new THREE.Box3().setFromObject(stack), size = box.getSize(new THREE.Vector3());
@@ -1220,7 +1299,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     }
     return null;
   }
-  renderer.domElement.addEventListener('click', e => { const hit = pick(e); if (hit) ui.select(hit.module, hit.tab); });
+  renderer.domElement.addEventListener('click', e => { const hit = pick(e); if (hit) ui.inspectModule(hit.module, hit.tab); });
   renderer.domElement.addEventListener('pointermove', e => { renderer.domElement.style.cursor = pick(e) ? 'pointer' : ''; });
 
   const v = new THREE.Vector3();
@@ -1240,10 +1319,23 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     cameraDistance += (targetDistance - cameraDistance) * blend;
     camera.position.set(0, cameraCenter.y + cameraDistance * .2, cameraDistance);
     camera.lookAt(cameraCenter);
-    // Labels sit beside their module; "+" buttons sit in the gaps on the rocket axis.
+    // Labels sit beside their module.
     v.set(0, 0, 0).project(camera);
     const axisX = (v.x + 1) / 2 * view.width;
     let leaderMarkup = '';
+    // Each gap extends the section immediately beneath it.
+    for (const button of overlay.querySelectorAll('[data-insert]')) {
+      const nextModule = layout[Number(button.dataset.insert) + 1];
+      if (!nextModule) { button.classList.remove('placed'); continue; }
+      const mountY = nextModule.mid - nextModule.height / 2 - GAP / 2;
+      v.set(0, mountY, 0).project(camera);
+      const y = (1 - v.y) / 2 * view.height;
+      const visible = y >= 24 && y <= view.height - 24;
+      button.style.display = visible ? '' : 'none';
+      button.style.left = ((v.x + 1) / 2 * view.width) + 'px';
+      button.style.top = y + 'px';
+      button.classList.add('placed');
+    }
     for (const { key: k, mid } of layout) {
       const el = overlay.querySelector(`[data-module="${k}"]`);
       if (!el) continue;
@@ -1258,23 +1350,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         const onLeft = (el.offsetLeft + el.offsetWidth / 2) < axisX;
         const x1 = onLeft ? (el.offsetLeft + el.offsetWidth) : el.offsetLeft;
         const x2 = axisX + (onLeft ? -14 : 14);
-        const sel = el.classList.contains('selected') || el.getAttribute('aria-pressed') === 'true';
+        const sel = k === ui.selectedKey();
         const cls = sel ? 'leader-line is-selected' : 'leader-line';
         if ((onLeft && x2 > x1 + 6) || (!onLeft && x1 > x2 + 6)) {
-          leaderMarkup += `<line class="${cls}" x1="${x1.toFixed(1)}" y1="${elMidY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${midY.toFixed(1)}"/><circle class="${cls}" cx="${x2.toFixed(1)}" cy="${midY.toFixed(1)}" r="2.6"/>`;
+          leaderMarkup += `<line class="${cls}" data-module="${k}" data-type="${el.dataset.type}" x1="${x1.toFixed(1)}" y1="${elMidY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${midY.toFixed(1)}"/><circle class="${cls}" data-module="${k}" data-type="${el.dataset.type}" cx="${x2.toFixed(1)}" cy="${midY.toFixed(1)}" r="2.6"/>`;
         }
       }
     }
     leadersSvg.innerHTML = leaderMarkup;
-    for (const { insert, y } of gaps) {
-      const el = overlay.querySelector(`[data-insert="${insert}"]`);
-      if (!el) continue;
-      const screenY = toY(y);
-      el.style.display = screenY >= 30 && screenY <= view.height - 30 ? '' : 'none';
-      el.style.left = axisX + 'px'; el.style.top = screenY + 'px';
-      el.classList.add('placed');
-    }
     renderer.render(scene, camera);
+    if (layout.length) renderOutline();
   }
   requestAnimationFrame(frame);
 
@@ -2326,10 +2411,20 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const lander = makeLander();
     landerLight.position.set(0, 3.8, 0);
     lander.add(landerLight);
+    // game-balance: a 60 m navigation beam marks the lander during EVA, matching experiment markers.
+    const landerBeacon = new THREE.Group();
+    for (const [radius, color, opacity] of [[.32, 0x65e8e0, .24], [.22, 0xb18cff, .27], [.11, 0xff81cb, .3]]) {
+      const layer = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 60, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending,
+          depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      layer.position.y = 34;
+      landerBeacon.add(layer);
+    }
+    lander.add(landerBeacon);
     scene.add(lander);
     const w = { renderer, scene, camera, sky, skyGeo, skyDirs, skyYF, skyTmpColor: new THREE.Color(),
       hemi, sun, stars, starMat, sunMesh, sunHalo,
-      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, skirt, lander,
+      phobosMesh, phobosMat, deimosMesh, deimosMat, headlamp, landerLight, landerBeacon, skirt, lander,
       sunDir: new THREE.Vector3(0, 1, 0), phobosDir: new THREE.Vector3(0, 1, 0), deimosDir: new THREE.Vector3(0, 1, 0),
       lastSkyState: null, rSun: 853, rPhobos: 838, rDeimos: 847, rStars: 856,
       baseDpr, curDpr: baseDpr, drsAvg: 1 / 60, drsClock: 0,
@@ -3151,8 +3246,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     if (s.crew === 'lucas' && !buffs.lucas) return { kind: 'lucas_mod', target: mate.id, name: mateName };
     return null;
   }
-  function interact() {
-    if (!world || !s.ready) return;
+  let openingExperiment = false;
+  async function interact() {
+    if (!world || !s.ready || openingExperiment || dlg.open) return;
     const b = nearBlock();
     const ownOpenBlock = b && !isDone(b.userData.exp.id) && b.userData.exp.crew === s.crew;
     if (!ownOpenBlock) {
@@ -3172,10 +3268,22 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     const run = sim()?.surf.run;
     if (!run || !window.ASTRO_RUN) return;
     const owner = ui.crew.find(c => c.id === e.crew);
-    if (document.pointerLockElement) document.exitPointerLock();
+    openingExperiment = true;
+    if (document.pointerLockElement) {
+      const unlocked = new Promise(resolve => {
+        const done = () => { clearTimeout(timer); document.removeEventListener('pointerlockchange', done); resolve(); };
+        document.addEventListener('pointerlockchange', done);
+        const timer = setTimeout(done, 500);
+      });
+      document.exitPointerLock();
+      await unlocked;
+    }
     s.keys.clear();
-    if (window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.startExperiment?.({ expId: e.id });
-    window.ASTRO_RUN.playInDialog({ run, id: e.id, crewName: owner.name, onFinish: result => finishExperiment(e.id, result) });
+    try {
+      if (!isActive('surface') || !s.ready || s.crew !== e.crew || isDone(e.id)) return;
+      const controller = window.ASTRO_RUN.playInDialog({ run, id: e.id, crewName: owner.name, onFinish: result => finishExperiment(e.id, result) });
+      if (controller && dlg.open && window.ASTRO_NET?.mode !== 'solo') window.ASTRO_NET?.startExperiment?.({ expId: e.id });
+    } finally { openingExperiment = false; }
   }
   $s('minigame-close').addEventListener('click', () => dlg.close());
   function markDone(b) { b.userData.done = true; b.userData.beam.visible = false; b.userData.gem.material.color.set(0x7edac2); b.userData.tag.classList.add('done'); }
@@ -3526,6 +3634,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const v = new THREE.Vector3();
   function placeTags(now) {
     const { camera } = world;
+    if (!reduce) {
+      world.landerBeacon.rotation.y = now / 3500;
+      world.landerBeacon.children.forEach((layer, i) => {
+        layer.material.opacity = .23 + .06 * Math.sin(now / 650 + i * 2);
+      });
+    }
     for (const b of world.blocks) {
       const { tag, gem, beam, exp } = b.userData, dist = Math.hypot(b.position.x - s.pos.x, b.position.z - s.pos.z);
       if (!reduce) { gem.rotation.y = now / 700; gem.position.y = 2.2 + Math.sin(now / 500 + b.position.x) * .12; beam.material.opacity = .22 + .1 * Math.sin(now / 400); }

@@ -380,7 +380,7 @@
         <div class="dossier-grid">
           <div class="dossier-left">
             <div class="dossier-row"><span class="micro" data-i18n="lobby.setup.tabs.destination">Destination</span><strong id="crew-site-readout">Mars · Jezero Crater</strong></div>
-            <div class="dossier-block"><div class="block-label"><span class="micro" data-i18n="lobby.crewLabel">Crew</span><span class="tag" id="crew-count">1/4 PLAYERS</span></div><div class="crew-grid" id="crew-grid"></div><div class="room-panel" id="room-panel" aria-live="polite" hidden></div></div>
+            <div class="dossier-block"><div class="block-label"><span class="micro" data-i18n="lobby.crewLabel">Crew</span><span class="tag" id="crew-count">1/4 PLAYERS</span></div><div class="crew-grid" id="crew-grid"></div><div class="crew-bio-card" id="crew-bio-card" data-i18n-dynamic></div><div class="room-panel" id="room-panel" aria-live="polite" hidden></div></div>
           </div>
           <div class="dossier-right" id="crew-details" aria-labelledby="detail-name">
             <div class="detail-head"><span class="eyebrow" id="detail-kind">Crew member</span><h4 id="detail-name">Helena</h4><span id="detail-role"></span><p id="detail-desc"></p><div class="detail-status"><span class="micro" data-i18n="lobby.statusLabel">Status</span><strong id="detail-status"></strong></div></div>
@@ -395,13 +395,14 @@
   </section>
 
   <section id="planner" class="screen" data-mobile-tab="blueprint" data-side-tab="catalog" aria-labelledby="planner-title">
-    <header class="app-header"><div class="header-title"><button class="button quiet" id="planner-back" type="button" data-i18n="planner.back">← Crew</button><div><div class="eyebrow" data-i18n="planner.eyebrow">Rocket assembly / 03</div><h2 id="planner-title">Mission: Biosignature Hunters</h2></div></div><div class="header-side"><button class="button secondary wizard-toggle-btn" id="wizard-toggle" type="button" aria-expanded="false" aria-controls="rocket-wizard" data-i18n-title="planner.wizard.openBtn" data-i18n-aria="planner.wizard.openBtn"><span class="wizard-toggle-dot" aria-hidden="true"></span><span class="wizard-toggle-icon" aria-hidden="true">i</span><span data-i18n="planner.wizard.openBtn">Nancy's Guide</span></button><div class="budget-readout" id="budget-readout"><div class="micro" data-i18n="planner.budgetRemaining">Budget remaining</div><strong id="budget-remaining">$250M</strong></div></div></header>
+    <header class="app-header"><div class="header-title"><button class="button quiet" id="planner-back" type="button" data-i18n="planner.back">← Crew</button><div><div class="eyebrow" id="planner-mission" data-i18n-dynamic>Mission: Biosignature Hunters</div><h2 id="planner-title" data-i18n="planner.assembly.navigation">Rocket assembly</h2></div></div><div class="header-side"><button class="button secondary wizard-toggle-btn" id="wizard-toggle" type="button" aria-expanded="false" aria-controls="rocket-wizard" data-i18n-title="planner.wizard.openBtn" data-i18n-aria="planner.wizard.openBtn"><span class="wizard-toggle-dot" aria-hidden="true"></span><span class="wizard-toggle-icon" aria-hidden="true">i</span><span data-i18n="planner.wizard.openBtn">Dr. Roman's Guide</span></button><div class="budget-readout" id="budget-readout"><div class="micro" data-i18n="planner.budgetRemaining">Budget remaining</div><strong id="budget-remaining">$250M</strong></div></div></header>
+    <nav id="assembly-stepper" class="lobby-stepper assembly-stepper" data-i18n-aria="planner.assembly.navigation" aria-label="Rocket assembly"></nav>
     <div class="planner-content">
       <div class="wizard-prompt chalkboard" id="wizard-prompt" role="region" aria-labelledby="wizard-prompt-title" hidden>
         <div class="chalkboard-surface wizard-prompt-surface">
           <div class="wizard-prompt-copy">
             <span class="chalk-kicker" id="wizard-prompt-title" data-i18n="planner.wizard.promptTitle">FIRST MISSION?</span>
-            <p class="chalk-text" data-i18n="planner.wizard.promptBody">Dr. Nancy Grace Roman can walk you through building a Mars-ready rocket in 7 quick steps.</p>
+            <p class="chalk-text" data-i18n="planner.wizard.promptBody">Dr. Roman can walk you through building a Mars-ready rocket in 7 quick steps.</p>
           </div>
           <div class="wizard-prompt-actions">
             <button class="chalk-btn is-primary" id="wizard-prompt-start" type="button" data-i18n="planner.wizard.promptStart">Start guide →</button>
@@ -411,9 +412,10 @@
         <div class="chalk-tray" aria-hidden="true"><span class="chalk-stick is-white"></span><span class="chalk-stick is-amber"></span><span class="chalk-eraser"></span></div>
       </div>
       <aside class="wizard-dock" id="rocket-wizard" aria-labelledby="wizard-step-title" hidden>
-        <div class="wizard-nancy-stage" id="wizard-nancy-view" role="button" tabindex="0" data-i18n-aria="planner.wizard.nancyAria" aria-label="Dr. Nancy Grace Roman 3D instructor — click to gesture">
+        <div class="wizard-modal-card">
+        <div class="wizard-nancy-stage" id="wizard-nancy-view" role="button" tabindex="0" data-i18n-aria="planner.wizard.nancyAria" aria-label="Dr. Roman 3D instructor — click to gesture">
           <div class="wizard-nancy-fallback" id="wizard-nancy-fallback" aria-hidden="true">
-            <svg viewBox="0 0 120 140" aria-hidden="true">
+            <svg viewBox="25 6 70 105" aria-hidden="true">
               <polygon points="36,136 44,82 76,82 84,136" fill="#281147"/>
               <polygon points="44,82 60,78 76,82 72,110 48,110" fill="#F2F0EC"/>
               <polygon points="62,90 70,90 70,98 62,98" fill="#9B5DE5"/>
@@ -425,7 +427,7 @@
             </svg>
           </div>
           <div class="wizard-nancy-plate">
-            <strong data-i18n="planner.wizard.narratorName">Dr. Nancy Roman</strong>
+            <strong data-i18n="planner.wizard.narratorName">Dr. Roman</strong>
           </div>
         </div>
         <div class="chalkboard">
@@ -456,6 +458,7 @@
             <span class="chalk-eraser"></span>
           </div>
         </div>
+        </div>
       </aside>
       <div class="assembly-grid" aria-label="Rocket assembly" data-i18n-aria="a11y.rocketAssembly">
       <div class="planner-mobile-tabs" id="planner-mobile-tabs" role="tablist" data-i18n-aria="planner.mobileTabsAria" aria-label="Assembly views">
@@ -481,10 +484,10 @@
           <div class="alert" id="power-alert" role="alert" data-i18n="planner.alerts.powerDeficit">POWER DEFICIT! Add generation or cut the draw.</div>
         </div>
       </section>
-      <section class="panel slab blueprint" aria-labelledby="blueprint-heading"><div class="viewport-label"><strong id="blueprint-heading" data-i18n="planner.blueprintHeading">MODULAR ROCKET BLUEPRINT</strong><span data-i18n="planner.blueprintHint">Click a module or an amber mounting point. + inserts a stage.</span></div><div class="rocket-view-controls"><button id="rocket-overview" type="button" aria-pressed="false">⛶ Zoom in</button></div><div class="rocket-navigation" id="rocket-navigation" hidden><button id="rocket-up" type="button" aria-label="Select the module above" data-i18n-aria="a11y.moduleAbove">↑</button><button id="rocket-down" type="button" aria-label="Select the module below" data-i18n-aria="a11y.moduleBelow">↓</button></div><div class="stack-overlay" id="stack-overlay"></div><div class="rocket-status" id="rocket-tags"></div></section>
-      <section class="panel slab catalog" aria-labelledby="catalog-heading"><div class="panel-heading"><h3 id="catalog-heading" data-i18n="planner.catalogHeading">Compatible parts</h3><span class="tag" id="selected-stage-tag">BOOSTER</span></div><div class="category-tabs" id="category-tabs" role="tablist" aria-label="Part categories" data-i18n-aria="a11y.partCategories"></div><p class="catalog-summary" id="catalog-summary"></p><div class="part-legend" id="part-legend" aria-label="Part impact legend" data-i18n-aria="planner.impact.legendAria"><span class="part-legend-item is-minigame"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="9.2,1 3,9 7.8,9 6.8,15 13,7 8.2,7"/></svg><span data-i18n="planner.impact.minigame">Minigames</span></span><span class="part-legend-item is-score"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.2 10.1,5.6 15,6.2 11.4,9.6 12.3,14.5 8,12.1 3.7,14.5 4.6,9.6 1,6.2 5.9,5.6"/></svg><span data-i18n="planner.impact.score">Score</span></span><span class="part-legend-item is-engineering"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8,1 9.2,1 9.7,2.9 11,3.4 12.6,2.2 14.3,3.9 13.1,5.5 13.6,6.8 15.5,7.3 15.5,9.7 13.6,10.2 13.1,11.5 14.3,13.1 12.6,14.8 11,13.6 9.7,14.1 9.2,16 6.8,16 6.3,14.1 5,13.6 3.4,14.8 1.7,13.1 2.9,11.5 2.4,10.2 0.5,9.7 0.5,7.3 2.4,6.8 2.9,5.5 1.7,3.9 3.4,2.2 5,3.4 6.3,2.9Z M8,5.8 A2.7,2.7 0 1,0 8,11.2 A2.7,2.7 0 1,0 8,5.8Z" fill-rule="evenodd"/></svg><span data-i18n="planner.impact.engineering">Engineering</span></span></div><div class="parts-list" id="parts-list"></div></section>
+      <section class="panel slab blueprint" aria-labelledby="blueprint-heading"><div class="viewport-label"><strong id="blueprint-heading" data-i18n="planner.blueprintHeading">MODULAR ROCKET BLUEPRINT</strong><span data-i18n="planner.blueprintHint">Select a module to inspect it.</span></div><div class="rocket-view-controls"><button id="rocket-overview" type="button" aria-pressed="false">⛶ Zoom in</button></div><div class="rocket-navigation" id="rocket-navigation" hidden><button id="rocket-up" type="button" aria-label="Select the module above" data-i18n-aria="a11y.moduleAbove">↑</button><button id="rocket-down" type="button" aria-label="Select the module below" data-i18n-aria="a11y.moduleBelow">↓</button></div><div class="rocket-mini-map" id="rocket-mini-map" role="img" data-i18n-dynamic></div><div class="stack-overlay" id="stack-overlay"></div><div class="rocket-status" id="rocket-tags"><span class="tag" data-i18n-dynamic></span></div></section>
+      <section class="panel slab catalog" aria-labelledby="catalog-heading"><div class="panel-heading"><h3 id="catalog-heading" data-i18n="planner.catalogHeading">Compatible parts</h3><span class="tag" id="selected-stage-tag" hidden>BOOSTER</span></div><div id="assembly-module-controls" class="assembly-module-controls"></div><div class="category-tabs" id="category-tabs" role="tablist" aria-label="Part categories" data-i18n-aria="a11y.partCategories"></div><p class="catalog-summary" id="catalog-summary"></p><div class="part-legend" id="part-legend" aria-label="Part impact legend" data-i18n-aria="planner.impact.legendAria"><span class="part-legend-item is-minigame"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="9.2,1 3,9 7.8,9 6.8,15 13,7 8.2,7"/></svg><span data-i18n="planner.impact.minigame">Minigames</span></span><span class="part-legend-item is-score"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.2 10.1,5.6 15,6.2 11.4,9.6 12.3,14.5 8,12.1 3.7,14.5 4.6,9.6 1,6.2 5.9,5.6"/></svg><span data-i18n="planner.impact.score">Score</span></span><span class="part-legend-item is-engineering"><svg class="part-impact-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8,1 9.2,1 9.7,2.9 11,3.4 12.6,2.2 14.3,3.9 13.1,5.5 13.6,6.8 15.5,7.3 15.5,9.7 13.6,10.2 13.1,11.5 14.3,13.1 12.6,14.8 11,13.6 9.7,14.1 9.2,16 6.8,16 6.3,14.1 5,13.6 3.4,14.8 1.7,13.1 2.9,11.5 2.4,10.2 0.5,9.7 0.5,7.3 2.4,6.8 2.9,5.5 1.7,3.9 3.4,2.2 5,3.4 6.3,2.9Z M8,5.8 A2.7,2.7 0 1,0 8,11.2 A2.7,2.7 0 1,0 8,5.8Z" fill-rule="evenodd"/></svg><span data-i18n="planner.impact.engineering">Engineering</span></span></div><div class="parts-list" id="parts-list"></div></section>
     </div></div>
-    <footer class="app-foot"><div class="foot-actions"><button class="button primary" id="launch-button" type="button" data-i18n-html="planner.launchBtn">Launch mission <span aria-hidden="true">↗</span></button></div></footer>
+    <footer class="app-foot"><span id="assembly-review" class="hint" role="status" data-i18n-dynamic hidden></span><div class="foot-actions assembly-actions"><button class="button quiet" id="assembly-back" type="button" data-i18n="planner.assembly.back" hidden>Back</button><button class="button primary" id="assembly-next" type="button" data-i18n="planner.assembly.next">Next</button><button class="button primary" id="launch-button" hidden type="button" data-i18n-html="planner.launchBtn">Launch mission <span aria-hidden="true">↗</span></button></div></footer>
   </section>
 
   <section id="launchpad" class="screen" aria-labelledby="launchpad-title">
@@ -619,10 +622,10 @@
       <div class="surface-crew" id="surface-crew" aria-label="Crew member you control" data-i18n-aria="a11y.crewYouControl"></div>
       <div class="surface-actions"><button class="button quiet" id="surface-emote" type="button" aria-haspopup="true" data-i18n="surface.emotesBtn">Emotes · Q</button><button class="button quiet" id="surface-camera" type="button" data-i18n="surface.cameraBtn">Camera · V</button><button class="button primary" id="surface-board" type="button" data-i18n-html="surface.boardBtn">Board &amp; depart ↗</button></div>
       <dialog id="board-confirm-dialog" class="minigame-dialog" aria-labelledby="board-confirm-title">
-        <div class="slab" style="max-width:400px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <div class="slab board-confirm-content">
           <h3 id="board-confirm-title" data-i18n="surface.boardConfirmTitle">End EVA and depart Mars?</h3>
           <p class="muted" data-i18n="surface.boardConfirmBody">Any unfinished surface experiments will be left behind. Are you sure you want to board and depart?</p>
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px">
+          <div class="board-confirm-actions">
             <button class="button quiet" id="board-confirm-cancel" type="button" data-i18n="surface.boardConfirmCancel">Stay on Mars</button>
             <button class="button primary" id="board-confirm-ok" type="button" data-i18n-html="surface.boardBtn">Board &amp; depart ↗</button>
           </div>
@@ -1009,6 +1012,7 @@
 <script src="web/settings.js"></script>
 <script src="web/mars-sky.js"></script>
 <script src="web/cockpit-stations.js"></script>
+<script src="web/propulsion-balance.js"></script>
 <script src="web/app.js"></script>
 <script src="web/chat.js"></script>
 <script src="web/dev.js"></script>
