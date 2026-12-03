@@ -13,8 +13,52 @@
 
   // game-balance (plan §4.6): points per star (2 experiments per crew member → up to 6 stars, 150 points, close to
   // the 130–145 a single experiment was worth before the draw) and the score multiplier of each difficulty.
+  // Cooperative surface buffs (game-balance): Oscar's 4th bonus star adds +15 pts (not a full 25) and Lucas's
+  // extra field experiment pays 60% per star to keep S+ and leaderboard scores balanced.
   const STAR_POINTS = 25;
+  const BONUS_STAR_POINTS = 15;
+  const LUCAS_BONUS_FACTOR = 0.6;
   const SCORE_MULTIPLIER = { easy: 0.75, normal: 1, hard: 1.5 };
+  const LOWER_LEVEL = { hard: 'normal', normal: 'easy', easy: 'easy' };
+
+  function ensureBuffs(run) {
+    if (!run) return null;
+    if (!run.crewBuffs) {
+      const initRad = run.consequences?.irradiated ? [run.consequences.irradiated] : [];
+      run.crewBuffs = { irradiated: initRad, helena: [], oscar: null, lucas: null, lucasBonusId: null };
+    } else {
+      run.crewBuffs.irradiated ||= [];
+      run.crewBuffs.helena ||= [];
+    }
+    return run.crewBuffs;
+  }
+  const isIrradiated = (run, crew) => Boolean(crew && ensureBuffs(run)?.irradiated.includes(crew));
+  const hasHelenaBuff = (run, crew) => Boolean(crew && ensureBuffs(run)?.helena.includes(crew));
+  const hasOscarBuff = (run, crew) => Boolean(crew && ensureBuffs(run)?.oscar === crew);
+  function effectiveLevel(run, crew) {
+    const base = EXP.levelOf(run?.level);
+    return hasOscarBuff(run, crew) ? (LOWER_LEVEL[base] || base) : base;
+  }
+  function effectiveMaxStars(run, crew) {
+    const base = maxStarsOf(run);
+    if (isIrradiated(run, crew)) return Math.min(2, base);
+    if (hasOscarBuff(run, crew)) return 4;
+    return base;
+  }
+  function addBonusExperiment(run, targetCrew) {
+    const buffs = ensureBuffs(run);
+    if (!buffs || !targetCrew || buffs.lucas) return null;
+    const used = new Set(run.experiments || []);
+    let pool = EXP.list.filter(e => e.crew === targetCrew && e.place === 'surface' && !used.has(e.id));
+    if (!pool.length) pool = EXP.list.filter(e => e.crew === targetCrew && !used.has(e.id));
+    if (!pool.length) return null;
+    const rng = EXP.random.rngFor(run.seed, `lucas-bonus:${targetCrew}`);
+    const pick = pool[Math.floor(rng() * pool.length)];
+    run.experiments.push(pick.id);
+    buffs.lucas = targetCrew;
+    buffs.lucasBonusId = pick.id;
+    return pick.id;
+  }
 
   // A new run: decided by the host (or solo) when the mission starts; guests receive it as plain data.
   // Consequences of the rocket design (docs/rocket-consequences.md), kept in the run so a room shares them:
@@ -44,6 +88,7 @@
       }
     }
     return { seed, level: EXP.levelOf(difficulty), experiments, results: {}, attempts: {},
+      crewBuffs: { irradiated: [], helena: [], oscar: null, lucas: null, lucasBonusId: null },
       consequences: { maxStars: Math.max(1, Math.min(4, maxStars)), dropped, irradiated: null } };
   }
   const maxStarsOf = run => run?.consequences?.maxStars ?? 3;
@@ -67,7 +112,9 @@
 
   function record(run, id, result) {
     if (!run || run.results[id]) return false;
-    run.results[id] = { stars: Math.max(0, Math.min(maxStarsOf(run), result.stars | 0)), by: result.by ?? null, bot: !!result.bot };
+    const crew = EXP.byId(id)?.crew;
+    const cap = crew ? effectiveMaxStars(run, crew) : maxStarsOf(run);
+    run.results[id] = { stars: Math.max(0, Math.min(cap, result.stars | 0)), by: result.by ?? null, bot: !!result.bot };
     return true;
   }
 
@@ -100,8 +147,30 @@
   }
 
   // Scoring: stars of each crew member's experiments → points; the multiplier applies to the mission total.
+  // Lucas's bonus experiment acts as a team-wide score-recovery slot: if its points beat the lowest base experiment
+  // across the entire crew, it replaces that lowest result so the team recovers a bad run without inflating max score.
+  function expPoints(run, id) {
+    const st = run?.results?.[id]?.stars || 0;
+    return Math.min(3, st) * STAR_POINTS + (st > 3 ? BONUS_STAR_POINTS : 0);
+  }
+  function droppedExperimentId(run) {
+    const bonusId = run?.crewBuffs?.lucasBonusId || null;
+    if (!bonusId || !run?.experiments?.includes(bonusId)) return null;
+    const baseIds = run.experiments.filter(id => id !== bonusId);
+    if (!baseIds.length) return null;
+    const bonusPts = expPoints(run, bonusId);
+    let worstId = baseIds[0], worstPts = expPoints(run, baseIds[0]);
+    for (let i = 1; i < baseIds.length; i++) {
+      const pts = expPoints(run, baseIds[i]);
+      if (pts < worstPts) { worstPts = pts; worstId = baseIds[i]; }
+    }
+    return bonusPts > worstPts ? worstId : bonusId;
+  }
   function crewPoints(run, crew) {
-    return (run?.experiments || []).filter(id => EXP.byId(id)?.crew === crew).reduce((s, id) => s + (run.results[id]?.stars || 0) * STAR_POINTS, 0);
+    const dropId = droppedExperimentId(run);
+    return (run?.experiments || [])
+      .filter(id => id !== dropId && EXP.byId(id)?.crew === crew)
+      .reduce((s, id) => s + expPoints(run, id), 0);
   }
   const multiplier = difficulty => SCORE_MULTIPLIER[EXP.levelOf(difficulty)];
   const summary = run => (run?.experiments || []).map(id => ({ id, stars: run.results[id]?.stars ?? 0, bot: !!run.results[id]?.bot, done: !!run.results[id] }));
@@ -133,23 +202,32 @@
       .map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join('');
     if (infoContent) infoContent.insertBefore(els.summary, infoContent.querySelector('.minigame-info-hints'));
     els.dialog.dataset.exp = id;
-    els.dialog.classList.remove('is-complete', 'is-failed');
+    els.dialog.classList.remove('is-complete', 'is-failed', 'is-irradiated', 'is-amplified');
+    const irradiated = isIrradiated(run, e.crew);
+    const amplified = hasOscarBuff(run, e.crew);
+    if (irradiated) els.dialog.classList.add('is-irradiated');
+    if (amplified) els.dialog.classList.add('is-amplified');
+    const cap = effectiveMaxStars(run, e.crew);
+    const playLevel = effectiveLevel(run, e.crew);
     const done = els.dialog.querySelector('.minigame-complete');
     const controller = MG.open(id, {
-      root: els.stage, seed: run.seed, level: run.level, attempt: run.attempts[id],
+      root: els.stage, seed: run.seed, level: playLevel, attempt: run.attempts[id], maxStars: Math.max(3, cap),
       onRestart: attempt => { run.attempts[id] = attempt; },
       onFinish(raw) {
         current = { ...current, finished: true };
         window.ASTRO_MINIGAME_GUIDE?.close('dialog');
-        // High-gain antenna on board (maxStars === 4): a 3-star result earns a 4th bonus star!
-        const cap = maxStarsOf(run);
+        // High-gain antenna or Oscar's equipment amplifier (cap === 4): a 3-star result earns a 4th bonus star!
+        // Irradiated crew are capped at 2★ until Maya treats them.
         const earned = cap >= 4 && raw.stars >= 3 ? 4 : Math.min(cap, raw.stars);
         const result = earned !== raw.stars ? { ...raw, stars: earned } : raw;
         if (done) {
           const set = (sel, text) => { const node = done.querySelector(sel); if (node) node.textContent = text; };
           const starsNode = done.querySelector('[data-stars]');
           if (starsNode) starsNode.innerHTML = starsHtml(result.stars, Math.max(3, cap));
-          set('[data-line]', raw.stars > cap ? `${raw.summary} · ${t('experiments.common.partialData', { from: stars(raw.stars), to: stars(cap) })}` : raw.summary);
+          const capNote = raw.stars > cap
+            ? t(irradiated ? 'experiments.common.irradiatedCap' : 'experiments.common.partialData', { from: stars(raw.stars), to: stars(cap) })
+            : '';
+          set('[data-line]', capNote ? `${raw.summary} · ${capNote}` : raw.summary);
           set('[data-fact]', info.fact);
         }
         els.dialog.classList.add('is-complete');
@@ -223,7 +301,7 @@
       });
       dialog.addEventListener('close', () => {
         if (dialog.open) return;
-        clearTimeout(autoClose); close(); dialog.classList.remove('is-complete');
+        clearTimeout(autoClose); close(); dialog.classList.remove('is-complete', 'is-irradiated', 'is-amplified');
       });
     }
     clearTimeout(autoClose);
@@ -236,7 +314,9 @@
   }
 
   window.ASTRO_RUN = Object.freeze({
-    STAR_POINTS, SCORE_MULTIPLIER, create, maxStarsOf, ofPlace, ownedBy, task, tasks, record, bots, crewPoints, multiplier, summary,
+    STAR_POINTS, BONUS_STAR_POINTS, LUCAS_BONUS_FACTOR, SCORE_MULTIPLIER,
+    create, ensureBuffs, isIrradiated, hasHelenaBuff, hasOscarBuff, effectiveLevel, effectiveMaxStars, addBonusExperiment,
+    maxStarsOf, ofPlace, ownedBy, task, tasks, record, bots, crewPoints, multiplier, summary,
     play, playInDialog, close, completionCard, stars, starsHtml,
     get playing() { return current?.id ?? null; },
   });
