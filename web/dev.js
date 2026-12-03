@@ -83,17 +83,26 @@
     return (window.ASTRO?.crew || []).find(c => c.id === id) || { id, name: id, color: 'var(--amethyst)' };
   }
 
+  const COCKPIT_STATION_CARDS = [
+    { id: 'C-L1', crew: 'lucas', place: 'cockpit', mechanic: 'route', station: 'lucas', titleKey: 'cockpit.stations.lucasTitle' },
+    { id: 'C-O1', crew: 'oscar', place: 'cockpit', mechanic: 'aim', station: 'oscar', titleKey: 'cockpit.stations.oscarTitle' },
+    { id: 'C-M1', crew: 'maya', place: 'cockpit', mechanic: 'aim', station: 'maya', titleKey: 'cockpit.stations.mayaTitle' },
+  ];
+
   function renderExperiments() {
     const grid = $('dev-exp-grid');
     if (!grid || !EXP) return;
-    const items = EXP.list.filter(e => (devState.crew === 'all' || e.crew === devState.crew) && (devState.place === 'all' || e.place === devState.place));
+    const allItems = [...EXP.list, ...COCKPIT_STATION_CARDS];
+    const items = allItems.filter(e => (devState.crew === 'all' || e.crew === devState.crew) && (devState.place === 'all' || e.place === devState.place));
     grid.innerHTML = items.map(e => {
       const member = crewMeta(e.crew);
-      const built = MG?.has(e.id);
-      const title = t(`experiments.${e.id}.title`);
-      const placeLabel = t(`experiments.places.${e.place}`);
+      const isStation = Boolean(e.station);
+      const built = isStation ? Boolean(window.ASTRO_COCKPIT_STATIONS) : MG?.has(e.id);
+      const title = isStation ? t(e.titleKey) : t(`experiments.${e.id}.title`);
+      const placeLabel = isStation ? t('dev.places.cockpit') : t(`experiments.places.${e.place}`);
       const mechLabel = t(`experiments.mechanics.${e.mechanic}`);
-      return `<button type="button" class="dev-exp-card" data-dev-exp="${e.id}" style="--crew:${member.color}" ${built ? '' : 'disabled'}>
+      const attr = isStation ? `data-dev-station="${e.station}"` : `data-dev-exp="${e.id}"`;
+      return `<button type="button" class="dev-exp-card" ${attr} style="--crew:${member.color}" ${built ? '' : 'disabled'}>
         <span class="dev-exp-head"><strong>${e.id}</strong><span class="dev-exp-crew">${member.name}</span></span>
         <span class="dev-exp-title">${title}</span>
         <span class="dev-exp-meta"><span class="tag">${placeLabel}</span><span class="tag">${mechLabel}</span></span>
@@ -101,6 +110,13 @@
     }).join('');
     grid.querySelectorAll('[data-dev-exp]').forEach(btn => {
       btn.addEventListener('click', () => playExperiment(btn.dataset.devExp));
+    });
+    grid.querySelectorAll('[data-dev-station]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applySettingsToGame();
+        if (dlg.open) dlg.close();
+        window.ASTRO_SIM?.previewCrewStation?.(btn.dataset.devStation);
+      });
     });
   }
 
@@ -168,6 +184,10 @@
       const p = ast.launchPad?.();
       if (p && typeof p.then === 'function') p.then(() => ast.jumpCockpit?.(0));
       else ast.jumpCockpit?.(0);
+      return;
+    }
+    if (target.startsWith('station-')) {
+      window.ASTRO_SIM?.previewCrewStation?.(target.slice('station-'.length));
       return;
     }
     if (target.startsWith('orbital-')) {

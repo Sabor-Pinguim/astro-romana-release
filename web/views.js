@@ -345,9 +345,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
   const easeInCubic = x => x * x * x;
   const up = new THREE.Vector3();
+  let lastMenuNow = performance.now();
 
   function frame(now) {
     requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - lastMenuNow) / 1000);
+    lastMenuNow = now;
     const active = isActive('menu');
     if (active && !wasActive) {
       launch = null;
@@ -444,7 +447,8 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     // Saturn V (when loaded)
     if (flight && spin && plume && !breakup) {
       flight.rotation.set(-.12, 0, tilt);
-      spin.rotation.y = t * .25;
+      const spinMult = window.ASTRO_SPIN?.factor(now) ?? 1;
+      spin.rotation.y += reduce ? 0 : dt * .25 * spinMult;
       flight.scale.setScalar(scale);
       flight.position.copy(home);
       flight.position.y += Math.sin(t * 1.3) * .12;
@@ -524,7 +528,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     requestAnimationFrame(frame);
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     if (!isActive('lobby') || !view.width || box.classList.contains('site')) return;
-    if (!reduce) { mixer?.update(dt); holder.rotation.y = Math.sin(now / 2500) * .45; }
+    if (!reduce) {
+      mixer?.update(dt);
+      const spinRate = window.ASTRO_SPIN?.spinRate(now) ?? 0;
+      if (spinRate > 0) holder.rotation.y += dt * spinRate;
+      else holder.rotation.y = Math.sin(now / 2500) * .45;
+    }
     view.renderer.render(scene, camera);
   }
   view.onResize();
@@ -657,7 +666,11 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         }
       }
       mixer?.update(dt);
-      if (holder) holder.rotation.y = -0.18 + Math.sin(now / 2600) * 0.22;
+      if (holder) {
+        const spinRate = window.ASTRO_SPIN?.spinRate(now) ?? 0;
+        if (spinRate > 0) holder.rotation.y += dt * spinRate;
+        else holder.rotation.y = -0.18 + Math.sin(now / 2600) * 0.22;
+      }
     }
     view.renderer.render(view.scene, view.camera);
   }
@@ -918,7 +931,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   });
 
   const worldPos = new THREE.Vector3(), proj = new THREE.Vector3(), camDir = new THREE.Vector3();
-  let last = performance.now();
+  let last = performance.now(), phobosSpinAngle = 0, deimosSpinAngle = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -929,29 +942,41 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     camera.position.set(0, 0.12, camZ);
     camera.lookAt(0, 0, 0);
 
-    if (targetY !== null && targetX !== null) {
+    const spinMult = window.ASTRO_SPIN?.factor(now) ?? 1;
+    const extraSpin = window.ASTRO_SPIN?.spinRate(now) ?? 0;
+
+    if (targetY !== null && targetX !== null && extraSpin <= 0) {
       const k = Math.min(1, dt * 5.5);
       rotY += (targetY - rotY) * k;
       rotX += (targetX - rotX) * k;
       if (Math.abs(targetY - rotY) < 0.005 && Math.abs(targetX - rotX) < 0.005) { targetY = null; targetX = null; }
-    } else if (!reduce && !dragging && !hovered && now > holdUntil) {
-      rotY += dt * 0.22;
+    } else if (!reduce && !dragging && (extraSpin > 0 || (!hovered && now > holdUntil))) {
+      rotY += dt * (0.22 * spinMult + extraSpin * 0.45);
     }
 
     globe.rotation.set(rotX, rotY, 0);
     globe.updateMatrixWorld(true);
     const skyNow = window.ASTRO_MARS_SKY?.now(ui.sites?.[ui.state.site]);
-    if (skyNow) {
+    if (extraSpin > 0 && !reduce) {
+      phobosSpinAngle += dt * 1.1 * spinMult;
+      deimosSpinAngle += dt * 0.45 * spinMult;
+      phobosLobby.position.set(Math.cos(phobosSpinAngle) * 1.36, Math.sin(phobosSpinAngle * 0.7) * 0.14, Math.sin(phobosSpinAngle) * 1.36);
+      deimosLobby.position.set(Math.cos(deimosSpinAngle) * 1.70, Math.sin(deimosSpinAngle * 0.5) * 0.12, Math.sin(deimosSpinAngle) * 1.70);
+      phobosLobby.rotation.y += dt * extraSpin * 2.2;
+      phobosLobby.rotation.x += dt * extraSpin * 0.9;
+      deimosLobby.rotation.y += dt * extraSpin * 1.6;
+      deimosLobby.rotation.z += dt * extraSpin * 0.7;
+    } else if (skyNow) {
       if (skyNow !== lastLobbySky) {
         lastLobbySky = skyNow;
         phobosLobby.position.set(...skyNow.phobos.lobbyDir).normalize().multiplyScalar(1.36);
         deimosLobby.position.set(...skyNow.deimos.lobbyDir).normalize().multiplyScalar(1.70);
         phobosLobby.lookAt(0, 0, 0);
       }
-      if (view.key) {
-        lobbySunVec.set(...skyNow.sun.lobbyDir).normalize().applyQuaternion(globe.quaternion);
-        view.key.position.copy(lobbySunVec).multiplyScalar(8);
-      }
+    }
+    if (skyNow && view.key) {
+      lobbySunVec.set(...skyNow.sun.lobbyDir).normalize().applyQuaternion(globe.quaternion);
+      view.key.position.copy(lobbySunVec).multiplyScalar(8);
     }
     const tSec = now / 1000;
     const selectedId = ui.state.site;
@@ -965,7 +990,7 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
         const p = 1 + 0.35 * Math.sin(tSec * 3.8);
         m.pulse.scale.setScalar(p);
         m.pulseMat.opacity = 0.7 - 0.35 * Math.sin(tSec * 3.8);
-        m.core.rotation.y = tSec * 2.2;
+        m.core.rotation.y += dt * 2.2 * spinMult;
       }
       if (m.pin) {
         m.anchor.getWorldPosition(worldPos);

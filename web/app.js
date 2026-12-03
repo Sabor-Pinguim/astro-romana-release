@@ -176,7 +176,7 @@
   const net = window.ASTRO_NET || {enabled:false,mode:'solo',isHost:false,isGuest:false,peers:[],cached:{},available:()=>false,owns:()=>true,peerOf:()=>null,on:()=>()=>{},setPhase(){},setState(){},emit(){},act(){},start(){},getPlayerName:()=>'',setPlayerName:n=>n,isPlayerNameLocked:()=>false,sanitizePlayerName:n=>String(n||''),listRooms:async()=>({rooms:[]}),checkRoom:async()=>({exists:false}),getLeaderboard:async()=>({tab:'missions',entries:[]}),submitScore:async()=>({}),recordSoloScore:()=>false,getSoloLeaderboard:()=>({tab:'missions',entries:[]})};
   // The host tells the room which screen it is on; a guest follows (guestScreen) and never changes it alone.
   let lastCockpitGuideId = null;
-  const showScreen = (id, { localOnly = false } = {}) => {if(id==='menu'&&net.mode!=='solo'){void leaveRoomToMenu();return;}state.screen=id;$$('.screen').forEach(screen=>screen.classList.toggle('active',screen.id===id));window.scrollTo(0,0);if(id!=='cockpit'){lastCockpitGuideId=null;window.ASTRO_MINIGAME_GUIDE?.close('cockpit');}if(id!=='lobby'&&id!=='settings'&&(mpExpanded||editingPlayerName)){mpExpanded=false;editingPlayerName=false;syncMpExpansionUI();renderModeStep();renderLobbyStepper();}if(id==='planner'){renderPlanner();maybeAutoOpenWizard();}if(id==='lobby'&&state.lobbyStep==='mode'&&mpExpanded)refreshRoomBrowser();if(!localOnly)net.setPhase(id);lockGuest();};
+  const showScreen = (id, { localOnly = false } = {}) => {if(id==='menu'&&net.mode!=='solo'){void leaveRoomToMenu();return;}state.screen=id;$$('.screen').forEach(screen=>screen.classList.toggle('active',screen.id===id));window.scrollTo(0,0);if(id!=='cockpit'){lastCockpitGuideId=null;window.ASTRO_MINIGAME_GUIDE?.close('cockpit');window.ASTRO_COCKPIT_STATIONS?.unmount();}if(id!=='lobby'&&id!=='settings'&&(mpExpanded||editingPlayerName)){mpExpanded=false;editingPlayerName=false;syncMpExpansionUI();renderModeStep();renderLobbyStepper();}if(id==='planner'){renderPlanner();maybeAutoOpenWizard();}if(id==='lobby'&&state.lobbyStep==='mode'&&mpExpanded)refreshRoomBrowser();if(!localOnly)net.setPhase(id);lockGuest();};
   let settingsReturnScreen = 'menu';
   const openSettings = () => { settingsReturnScreen = state.screen; window.ASTRO_SETTINGS?.syncUI(); showScreen('settings', { localOnly: true }); };
   const settingsGear = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.5 2.3 1.8.8 2-1.3 2.8 2.8-1.3 2 .8 1.8L23 10v4l-2.4.5-.8 1.8 1.3 2-2.8 2.8-2-1.3-1.8.8L14 23h-4l-.5-2.4-1.8-.8-2 1.3-2.8-2.8 1.3-2-.8-1.8L1 14v-4l2.4-.5.8-1.8-1.3-2 2.8-2.8 2 1.3 1.8-.8L10 1Zm2 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>';
@@ -2042,6 +2042,104 @@
   };
   let menuMoonsRaf = 0;
   let marsAngle = 0, marsSpinVel = 0, overdriveAccel = 0, moonSpeedMult = 1;
+  const moonSelfAngle = { phobos: 0, deimos: 0 };
+
+  let spinAudio = null, spinFadeRaf = 0;
+  function playSpinSound(level = 1) {
+    if (SIM?.isMuted) return;
+    try {
+      if (spinFadeRaf) { cancelAnimationFrame(spinFadeRaf); spinFadeRaf = 0; }
+      if (!spinAudio) spinAudio = new Audio('assets/audio/spin.mp3');
+      const baseVol = 0.85, fadeSec = 0.45;
+      spinAudio.pause();
+      spinAudio.currentTime = 0;
+      spinAudio.volume = baseVol;
+      spinAudio.playbackRate = 1 + (Math.min(level, 6) - 1) * 0.1;
+      spinAudio.play().catch(() => {});
+      const stepFade = () => {
+        if (!spinAudio || spinAudio.paused || spinAudio.ended) { spinFadeRaf = 0; return; }
+        const dur = spinAudio.duration;
+        if (Number.isFinite(dur) && dur > fadeSec) {
+          const rem = (dur - spinAudio.currentTime) / (spinAudio.playbackRate || 1);
+          if (rem <= fadeSec) {
+            spinAudio.volume = Math.max(0, baseVol * (rem / fadeSec));
+          }
+        }
+        spinFadeRaf = requestAnimationFrame(stepFade);
+      };
+      spinFadeRaf = requestAnimationFrame(stepFade);
+    } catch { /* ignore autoplay/audio errors */ }
+  }
+
+  const spinEgg = {
+    active: false,
+    startedAt: 0,
+    level: 0,
+    factor(now = performance.now()) {
+      if (!this.active) return 1;
+      const elapsed = Math.max(0, (now - this.startedAt) / 1000);
+      return Math.min(80, 1 + this.level * 1.8 + elapsed * (0.65 * this.level));
+    },
+    spinRate(now = performance.now()) {
+      if (!this.active) return 0;
+      const elapsed = Math.max(0, (now - this.startedAt) / 1000);
+      return Math.min(48, this.level * 2.2 + elapsed * (0.9 * this.level));
+    },
+    trigger() {
+      if (!this.active) {
+        this.active = true;
+        this.startedAt = performance.now();
+        this.level = 1;
+      } else {
+        this.level = Math.min(6, this.level + 1);
+      }
+      playSpinSound(this.level);
+      window.dispatchEvent(new CustomEvent('astro:spin', { detail: { level: this.level } }));
+    },
+    reset() {
+      this.active = false;
+      this.startedAt = 0;
+      this.level = 0;
+    },
+  };
+  window.ASTRO_SPIN = spinEgg;
+
+  let spinPointerX = -1, spinPointerY = -1, spinKeyBuf = '', spinKeyTimer = 0;
+  addEventListener('pointermove', e => { spinPointerX = e.clientX; spinPointerY = e.clientY; }, { passive: true });
+  function isPointerOverAnyMars() {
+    if (spinPointerX < 0) return false;
+    if (window.ASTRO_MENU_MARS?.isHovered?.()) return true;
+    const hitCircle = (sel, ratio) => {
+      const el = $(sel);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      return Math.hypot(spinPointerX - (r.left + r.width / 2), spinPointerY - (r.top + r.height / 2)) <= Math.min(r.width, r.height) * ratio;
+    };
+    if ($('#menu')?.classList.contains('active') && hitCircle('#menu .mars', .36)) return true;
+    if ($('#lobby')?.classList.contains('active')) {
+      const siteStep = $('#lobby-step-site');
+      if (siteStep && !siteStep.hidden && hitCircle('#lobby-mars-globe, .mars-globe', .48)) return true;
+      const destStep = $('#lobby-step-destination');
+      if (destStep && !destStep.hidden && hitCircle('[data-world="mars"]', .75)) return true;
+    }
+    return false;
+  }
+  addEventListener('keydown', e => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || !/^[a-zA-Z]$/.test(e.key)) return;
+    if (!isPointerOverAnyMars()) { spinKeyBuf = ''; return; }
+    spinKeyBuf = (spinKeyBuf + e.key.toLowerCase()).slice(-4);
+    clearTimeout(spinKeyTimer);
+    spinKeyTimer = setTimeout(() => { spinKeyBuf = ''; }, 3000);
+    if (spinKeyBuf === 'spin') {
+      spinKeyBuf = '';
+      clearTimeout(spinKeyTimer);
+      spinEgg.trigger();
+    }
+  });
+
   window.ASTRO_OVERDRIVE_MARS = () => {
     overdriveAccel += 1.6;
     marsSpinVel += 2.2;
@@ -2056,20 +2154,26 @@
       const dt = Math.min(.1, (now - lastNow) / 1000);
       lastNow = now;
       if (!$('#menu')?.classList.contains('active')) return;
-      if (overdriveAccel > 0) {
-        marsSpinVel += overdriveAccel * dt;
-        marsAngle += marsSpinVel * dt;
-        moonSpeedMult += overdriveAccel * .45 * dt;
+      const spinMult = spinEgg.factor(now);
+      const extraSpin = spinEgg.spinRate(now);
+      if (overdriveAccel > 0 || extraSpin > 0) {
+        if (overdriveAccel > 0) {
+          marsSpinVel += overdriveAccel * dt;
+          moonSpeedMult += overdriveAccel * .45 * dt;
+        }
+        marsAngle += (marsSpinVel + extraSpin) * dt;
         const marsBody = $('#menu-mars-body');
         if (marsBody) marsBody.setAttribute('transform', `rotate(${((marsAngle * 180 / Math.PI) % 360).toFixed(2)})`);
       }
       for (const m of MENU_MOONS) {
-        m.angle += m.speed * moonSpeedMult * dt;
+        m.angle += m.speed * moonSpeedMult * spinMult * dt;
+        if (extraSpin > 0) moonSelfAngle[m.id] = (moonSelfAngle[m.id] || 0) + (extraSpin * (m.id === 'phobos' ? 2.1 : 1.45)) * dt;
         const [x, y] = moonPoint(m, m.angle);
         const depth = Math.sin(m.angle);
         const front = depth >= 0;
         const sc = (m.scale * (1 + .12 * depth)).toFixed(4);
-        const tf = `translate(${x.toFixed(3)} ${y.toFixed(3)}) scale(${sc})`;
+        const rotDeg = extraSpin > 0 ? ` rotate(${((moonSelfAngle[m.id] * 180 / Math.PI) % 360).toFixed(1)})` : '';
+        const tf = `translate(${x.toFixed(3)} ${y.toFixed(3)})${rotDeg} scale(${sc})`;
         const b = $(`#menu-${m.id}-back`), f = $(`#menu-${m.id}-front`);
         if (b) { b.style.display = front ? 'none' : ''; if (!front) b.setAttribute('transform', tf); }
         if (f) { f.style.display = front ? '' : 'none'; if (front) f.setAttribute('transform', tf); }
@@ -2438,6 +2542,8 @@
     function startFlight({ preview = false, orbitalPreview = null } = {}) {
       if (!preview) markRocketBuilt();
       flight.design = captureDesign();
+      flight.previewStation = null;
+      flight.stationDone = { lucas: null, oscar: null, maya: null };
       flight.vehicle = { assembly: structuredClone(state.rocket), boosterDetached: false };
       flight.missionId = 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
       flightLog.length = 0; remoteInput.clear();
@@ -3610,13 +3716,40 @@
       }
 
       const box = $('#cockpit-minigame');
-      if (orbitOn) { renderOrbitCard(box); updateCockpitHUD(); syncFlight(true); return; }
+      if (orbitOn) { window.ASTRO_COCKPIT_STATIONS?.unmount(); renderOrbitCard(box); updateCockpitHUD(); syncFlight(true); return; }
       if (flight.cutscene || (flight.orbitalEmergency && flight.orbitalEmergency.stage !== 'control') || (flight.step === 3 && flight.emergencyStep !== 3)) {
+        window.ASTRO_COCKPIT_STATIONS?.unmount();
         box.textContent = '';
         updateCockpitHUD();
         syncFlight(true);
         return;
       }
+      const supportSeat = flight.previewStation
+        || (net.mode !== 'solo' && !canAct(stepCrew()) && ['lucas', 'oscar', 'maya'].includes(net.seat) ? net.seat : null);
+      if (supportSeat && flight.active && window.ASTRO_COCKPIT_STATIONS) {
+        window.ASTRO_COCKPIT_STATIONS.mount(box, {
+          seat: supportSeat,
+          difficulty: state.difficulty,
+          seed: state.run?.seed ?? Date.now(),
+          allowReplay: Boolean(flight.previewStation),
+          tone: (...args) => radAudio.tone(...args),
+          onAssist: info => {
+            if (net.isGuest) net.act('crew_assist', info.kind, info.detail || '');
+            else applyCrewAssist(info.seat, info.kind, info.detail || '');
+          },
+          onComplete: info => {
+            if (net.isGuest) net.act('crew_station_done', info.stars);
+            else {
+              flight.stationDone = { ...(flight.stationDone || {}), [info.seat]: { stars: info.stars } };
+              syncFlight(true);
+            }
+          },
+        });
+        updateCockpitHUD();
+        syncFlight(true);
+        return;
+      }
+      window.ASTRO_COCKPIT_STATIONS?.unmount();
       if (flight.step === 0) {
         const g = flight.liftoff;
         box.innerHTML = `
@@ -4146,7 +4279,7 @@
     // travel as plain numbers and get their share()/stars() back on the guest.
     const FLIGHT_FIELDS = ['active', 'step', 'progress', 'altKm', 'velMs', 'hull', 'propellant', 'throttle', 'pitchX', 'pitchY', 'stability', 'breakers',
       'vehicle', 'stageSeparated', 'separationAdvancing', 'refuelDone', 'stormShielded', 'edlChuteDeployed', 'edlCalm', 'score', 'phaseElapsed', 'phaseTimedOut', 'docked',
-      'liftoffStars', 'landingShare', 'liftoffSeconds', 'input', 'portDock', 'orbit', 'descentHold', 'brownouts', 'emergencyStep', 'orbitalEmergency', 'cutscene'];
+      'liftoffStars', 'landingShare', 'liftoffSeconds', 'input', 'portDock', 'orbit', 'descentHold', 'brownouts', 'emergencyStep', 'orbitalEmergency', 'cutscene', 'stationDone'];
     const FLIGHT_SYNC_MS = 100; // game-balance: snapshot interval
     const kirOut = g => g && { t: g.t, value: g.value, rate: g.rate, inBand: g.inBand, duration: g.duration, band: g.band, limit: g.limit, error: g.error, done: g.done, axes: g.axes };
     const kirIn = o => o && { ...o, share() { return this.t ? this.inBand / this.t : 1; }, stars() { const k = this.share(); return k >= 0.85 ? 3 : k >= 0.65 ? 2 : k >= 0.4 ? 1 : 0; }, tick() { return this; } };
@@ -4282,6 +4415,25 @@
     }
 
     // Host: what the guests ask for. The server stamped the sender (from.id, from.seat).
+    function applyCrewAssist(seat, kind, detail = '') {
+      if (!flight.active || state.screen !== 'cockpit') return;
+      flight.stability = Math.min(100, (flight.stability || 80) + 3);
+      const g = flight.step === 0 ? flight.liftoff : flight.step === 2 && !flight.docked ? flight.docking : flight.step === 3 ? flight.marsBurn : null;
+      if (g && !g.done && Array.isArray(g.rate)) g.rate = g.rate.map(v => v * 0.72);
+      if (kind === 'breaker') {
+        const idx = flight.breakers.findIndex(Boolean);
+        if (idx >= 0) flight.breakers[idx] = false;
+        logFlight(t('cockpit.logs.assistLucas', { bus: detail || 'BUS' }));
+      } else if (kind === 'antenna') {
+        logFlight(t('cockpit.logs.assistOscar'));
+      } else if (kind === 'shield') {
+        logFlight(t('cockpit.logs.assistMaya'));
+      }
+      radAudio.tone(720, 0.06, 'triangle', 0.04);
+      updateCockpitHUD();
+      syncFlight(true);
+    }
+
     function onAct(data, from) {
       if (!net.isHost || !data || !Array.isArray(data.args)) return;
       const args = data.args, reply = text => net.send({ k: 'toast', text }, from.id);
@@ -4289,6 +4441,13 @@
         const [actionId, arg] = args;
         if (state.screen !== 'cockpit' || typeof actionId !== 'string' || !crewFor(actionId).includes(from.seat)) return;
         applyCockpitAction(actionId, arg);
+      } else if (data.name === 'crew_assist') {
+        if (state.screen !== 'cockpit' || !['lucas', 'oscar', 'maya'].includes(from.seat)) return;
+        applyCrewAssist(from.seat, String(args[0] || ''), String(args[1] || ''));
+      } else if (data.name === 'crew_station_done') {
+        if (state.screen !== 'cockpit' || !['lucas', 'oscar', 'maya'].includes(from.seat)) return;
+        flight.stationDone = { ...(flight.stationDone || {}), [from.seat]: { stars: Math.max(0, Math.min(3, Number(args[0]) | 0)) } };
+        syncFlight(true);
       } else if (data.name === 'input') {
         const [keys, hold] = args;
         remoteInput.set(from.seat, { keys: new Set((Array.isArray(keys) ? keys : []).filter(k => PILOT_KEYS.includes(k))),
@@ -4377,6 +4536,7 @@
       // playing an orbit experiment, Lucas while a breaker is tripped, else the step's crew (step 2: Oscar flies the
       // approach, Maya runs the propellant transfer once docked).
       cockpitCrew: () => {
+        if (flight.previewStation) return flight.previewStation;
         const playing = RUN()?.playing, exp = playing ? window.ASTRO_EXPERIMENTS?.byId(playing) : null;
         if (flight.orbit?.active) return exp?.crew || null;
         if (flight.breakers?.some(Boolean)) return ACTION_CREW.breaker[0];
@@ -4385,6 +4545,17 @@
       },
       jumpCockpit: step => { startFlight({ preview: true }); flight.cutscene = null; hideFlightCutscene(); if (step === 3) enterDescent(); else if (step > 0) setFlightStep(step); else { flight.step = 0; renderFlightUI(); } },
       previewOrbital: mode => { if (net.mode === 'solo') startFlight({ preview: true, orbitalPreview: mode }); },
+      previewCrewStation: seat => {
+        if (!['lucas', 'oscar', 'maya'].includes(seat)) return;
+        startFlight({ preview: true });
+        flight.cutscene = null;
+        hideFlightCutscene();
+        flight.step = 0;
+        flight.emergencyStep = 0;
+        flight.previewStation = seat;
+        flight.active = true;
+        renderFlightUI();
+      },
       // Dev Mode: straight to the Mars orbit experiments (after the refuelling step), with a fresh draw.
       jumpMarsOrbit: seed => { startFlight({ preview: true }); flight.cutscene = null; hideFlightCutscene(); if (Number.isFinite(seed) && RUN()) state.run = RUN().create({ seed, difficulty: state.difficulty, ...runConsequences(flight.design) }); setFlightStep(2); flight.docked = true; flight.refuelDone = refuelTarget(); startMarsOrbit(); },
       jumpResults: () => { flight.active = false; cancelAnimationFrame(flight.raf); if (!flight.design) flight.design = captureDesign(); surf.tasks = surf.tasks?.length ? surf.tasks : SURFACE_TASKS(); showResults(false); },

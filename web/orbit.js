@@ -228,9 +228,11 @@ if (art && system && renderer) {
     const targetFocus = planning || zoomTarget ? 1 : 0;
     focus += (targetFocus - focus) * Math.min(1, dt * (zoomTarget ? 6.5 : 1.4));
     if (window.ASTRO_FOCUS_NOW) focus = planning ? 1 : 0; // tests: skip the zoom animation
-    // Slow down while a planet is hovered, so it is easy to click.
-    speed += ((map && worlds.some(w => w.hovered) ? .12 : 1) - speed) * .1;
-    if (!reduce) { time += dt * speed; simDays += dt * speed * DAYS_PER_SEC; }
+    // Slow down while a planet is hovered, so it is easy to click (unless spin overdrive is active).
+    const spinMult = window.ASTRO_SPIN?.factor(now) ?? 1;
+    const spinActive = Boolean(window.ASTRO_SPIN?.active);
+    speed += ((map && !spinActive && worlds.some(w => w.hovered) ? .12 : 1) - speed) * .1;
+    if (!reduce) { time += dt * speed * spinMult; simDays += dt * speed * DAYS_PER_SEC * spinMult; }
     const T = T0 + simDays / 36525.0;
     sun.rotation.y = time * .15;
     belt.rotation.y = -simDays * Math.PI * 2 / (4.6 * 365.25);
