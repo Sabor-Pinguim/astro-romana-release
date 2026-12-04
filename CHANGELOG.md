@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.5] - 2026-12-04
+- Replace crew perk descriptions with concise EVA ability summaries across EN/PT/ES and style `.crew-bio-card` as a compact single-line bar.
+- Invert the mission equipment counter label to `{{used}}/{{total}} Equipment` (`Equipamentos` / `Equipos`) and add audio/SFX/guide locale keys across EN/PT/ES.
+- Respect per-module `habitatPlacement` when rendering 3D mission equipment mounts in `web/views.js`.
+
 ## [1.17.4] - 2026-12-04
 - Increase stroke advance in the L-S2 rock drill minigame and re-record its guide clips across EN/PT/ES (keyboard and touch).
 - Replace the H-O2 brake icon with localized `STOP`/`PARAR` text across EN/PT/ES.

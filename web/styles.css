@@ -7,6 +7,7 @@
     @font-face{font-family:'Chakra Petch';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/chakra-petch-700.woff2') format('woff2')}
     /* Low-poly UI: flat facets, chamfered corners, no blur or soft gradients.
        Same visual language as the flat-shaded 3D models (AGENTS.md section 5). */
+    html{font-size:106.25%}
     :root{
       --bg-void:#11071F;--bg-plum:#1D1128;--bg-indigo:#281147;--bg-viewport:#17183B;
       --violet-electric:#6D28D9;--amethyst:#9B5DE5;--mars-orange:#E04F26;--coral-hover:#EE7B57;
@@ -434,7 +435,7 @@
     .site-thumb[aria-pressed="true"] .thumb-name::after{content:"";width:7px;height:7px;background:var(--bg-void);clip-path:var(--diamond)}
     .site-thumb:is([aria-pressed="true"],:focus-visible)::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--solar-amber);clip-path:polygon(evenodd,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px,10px 0,11px 3px,3px 11px,3px calc(100% - 3px),calc(100% - 11px) calc(100% - 3px),calc(100% - 3px) calc(100% - 11px),calc(100% - 3px) 3px,11px 3px)}
     .crew-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .crew-bio-card{margin-top:10px;padding:12px 14px 12px 16px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(155deg,color-mix(in srgb,var(--crew) 14%,var(--f2)) 0 34%,var(--f1) 34%);box-shadow:inset 3px 0 0 var(--crew);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+    .crew-bio-card{margin-top:8px;padding:8px 12px 8px 14px;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 10px;background:linear-gradient(155deg,color-mix(in srgb,var(--crew) 14%,var(--f2)) 0 34%,var(--f1) 34%);box-shadow:inset 3px 0 0 var(--crew);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
     .crew-bio-card:empty{display:none}
     .crew-bio-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
     .crew-bio-role{font:700 .66rem/1.2 var(--heading);letter-spacing:.12em;text-transform:uppercase;color:var(--crew)}
@@ -1524,7 +1525,7 @@
       .cockpit-layout{grid-template-rows:minmax(180px,1fr) minmax(0,1fr)}
     }
     @media (max-width:640px){
-      html{font-size:13.5px}
+      html{font-size:14.3px}
       :root{--header-h:52px;--stepper-h:44px;--foot-h:56px}
       .menu-shell{align-items:flex-end;padding-bottom:96px}
       .mars{right:-45vw;top:26%;width:118vw;opacity:.6}
@@ -1775,7 +1776,7 @@
     }
     @media (max-width:360px){.scout-order-label{display:none}}
     @media (max-height:500px) and (orientation:landscape){
-      html{font-size:12.5px}
+      html{font-size:13.25px}
       :root{--header-h:38px;--stepper-h:36px;--foot-h:38px}
       .app-header,#lobby .app-header{min-height:36px;padding:3px max(12px,env(safe-area-inset-right,0px)) 3px max(12px,env(safe-area-inset-left,0px));gap:.5rem}
       .app-header .eyebrow,.app-foot .hint,.dossier-title-wrap .micro,.dossier-title-wrap .setup-lead{display:none}

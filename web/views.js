@@ -1087,15 +1087,16 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     g.userData.top = attach(hull, 'Attach_Top', 1);
     return g;
   }
-  // The inventory is shared. Fill the visible mounts in display order.
+  // Older assemblies allocated equipment in inventory order.
   async function habitat(r, parts, closed, index) {
     const file = parts[r.habitatId]?.file || HULL.habitat;
-    const mods = Array.isArray(r.habitat) ? r.habitat : [];
+    const mods = (r.habitat || []).filter((id, slot) =>
+      (r.habitatPlacement?.[id] ?? Math.floor(slot / HABITAT_SLOTS.length)) === index);
     const g = new THREE.Group(), hull = await hullOf(file, closed);
     const key = index === 0 ? 'habitat' : `habitat-${index}`;
     g.userData.module = key; g.add(hull);
     for (let k = 0; k < (closed ? 0 : HABITAT_SLOTS.length); k++) {
-      const [x, y] = HABITAT_SLOTS[k], id = mods[index * HABITAT_SLOTS.length + k];
+      const [x, y] = HABITAT_SLOTS[k], id = mods[k];
       if (id && parts[id]?.file) { const e = await loadGLB(parts[id].file); e.scale.setScalar(.58); e.position.set(x, y, 0); g.add(e); }
       else { const m = mountPoint(.09, { module: key }); m.position.set(x, y + .01, 0); g.add(m); }
     }

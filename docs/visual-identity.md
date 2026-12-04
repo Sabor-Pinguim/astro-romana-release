@@ -66,6 +66,7 @@ The hosted page loads only part specs and mission rules at startup (`index.model
 - **Section label ("eyebrow"):** Chakra Petch 600, 0.7 rem, UPPERCASE, 0.14 em letter spacing, amber, preceded by an orange ▲ triangle drawn in CSS.
 - **Menu title:** three staggered lines. The first in cream, the second in amethyst indented 0.5 em, the third in orange inside a parallelogram.
 - Both fonts are OFL (Google Fonts) and can be embedded in any build.
+- A escala automática da interface usa uma base tipográfica cerca de 6% maior: 17 px com a configuração padrão do navegador, 14,3 px no layout compacto e 13,25 px no modo paisagem de pouca altura. Os ajustes manuais mantêm seus tamanhos definidos.
 - Do not use Inter or Space Grotesk: they are the face of generic interfaces.
 
 ## 4. Shapes
