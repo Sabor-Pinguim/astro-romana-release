@@ -181,8 +181,16 @@
   // els: { dialog, kicker, title, brief, summary, stage } · opts: { run, id, crewName, onFinish(result), onClose }
   // ---------------------------------------------------------------------------
   let current = null;
+  function dismissCompletedOnBackdrop(event) {
+    const dialog = event.currentTarget;
+    if (event.target !== dialog || !dialog.classList.contains('is-complete')) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right
+      || event.clientY < bounds.top || event.clientY >= bounds.bottom) dialog.close();
+  }
   function play(els, { run, id, crewName, onFinish, onClose }) {
     close();
+    els.dialog.addEventListener('click', dismissCompletedOnBackdrop);
     const e = EXP.byId(id), info = task(id);
     run.attempts[id] = (run.attempts[id] || 0) + 1;
     els.kicker.textContent = t('minigames.kicker', { id, name: crewName });
@@ -212,9 +220,10 @@
     const done = els.dialog.querySelector('.minigame-complete');
     const controller = MG.open(id, {
       root: els.stage, seed: run.seed, level: playLevel, attempt: run.attempts[id], maxStars: Math.max(3, cap),
-      onRestart: attempt => { run.attempts[id] = attempt; },
+      onRestart: attempt => { run.attempts[id] = attempt; window.ASTRO_SFX?.restart?.(); },
       onFinish(raw) {
         current = { ...current, finished: true };
+        window.ASTRO_SFX?.result?.(raw?.stars ?? 0);
         window.ASTRO_MINIGAME_GUIDE?.close('dialog');
         // High-gain antenna or Oscar's equipment amplifier (cap === 4): a 3-star result earns a 4th bonus star!
         // Irradiated crew are capped at 2★ until Maya treats them.
@@ -228,12 +237,10 @@
             ? t(irradiated ? 'experiments.common.irradiatedCap' : 'experiments.common.partialData', { from: stars(raw.stars), to: stars(cap) })
             : '';
           set('[data-line]', capNote ? `${raw.summary} · ${capNote}` : raw.summary);
-          set('[data-fact]', info.fact);
+          showFactPreview(done, info.fact);
         }
         els.dialog.classList.add('is-complete');
         onFinish?.(result);
-        clearTimeout(autoClose);
-        autoClose = setTimeout(() => { if (els.dialog.open) els.dialog.close(); }, COMPLETE_DELAY_MS);
       },
     });
     current = { els, controller, finished: false, onClose, id, mechanic: e.mechanic };
@@ -246,7 +253,6 @@
     return controller;
   }
   function close() {
-    clearTimeout(autoClose);
     window.ASTRO_MINIGAME_GUIDE?.close('dialog');
     if (!current) return;
     const c = current;
@@ -257,29 +263,62 @@
   }
 
   // The completion card inside the dialog (stars, the result line and the "Real fact").
+  const FACT_PREVIEW_LENGTH = 110;
+  function showFactPreview(card, fact) {
+    const preview = card.querySelector('[data-fact-preview]');
+    const full = card.querySelector('[data-fact]');
+    const toggle = card.querySelector('.minigame-fact-toggle');
+    const shortened = fact.length > FACT_PREVIEW_LENGTH;
+    const start = fact.slice(0, FACT_PREVIEW_LENGTH);
+    const boundary = start.lastIndexOf(' ');
+    preview.textContent = shortened ? `${boundary > 0 ? start.slice(0, boundary) : start}…` : fact;
+    full.textContent = fact;
+    preview.hidden = false;
+    full.hidden = true;
+    toggle.hidden = !shortened;
+    toggle.textContent = t('minigames.factMore');
+    toggle.setAttribute('aria-expanded', 'false');
+    full.id = `${card.closest('dialog').id}-full-fact`;
+    toggle.setAttribute('aria-controls', full.id);
+  }
+
   function completionCard() {
     const card = document.createElement('div');
     card.className = 'minigame-complete';
     card.setAttribute('role', 'status');
     card.innerHTML = '<span class="minigame-check" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 24 L19 34 L40 12"/></svg></span>'
-      + `<strong>${t('minigames.completeBanner')}</strong><span class="minigame-stars" data-stars></span><p class="minigame-line" data-line></p><p class="minigame-fact" data-fact></p>`;
+      + `<strong>${t('minigames.completeBanner')}</strong><span class="minigame-stars" data-stars></span><p class="minigame-line" data-line></p>
+        <p class="minigame-fact"><span data-fact-preview></span><span data-fact hidden></span>
+        <button type="button" class="minigame-fact-toggle" hidden></button></p>`;
+    const factToggle = card.querySelector('.minigame-fact-toggle');
+    factToggle.addEventListener('click', () => {
+      const expanded = factToggle.getAttribute('aria-expanded') !== 'true';
+      card.querySelector('[data-fact-preview]').hidden = expanded;
+      card.querySelector('[data-fact]').hidden = !expanded;
+      factToggle.setAttribute('aria-expanded', String(expanded));
+      factToggle.textContent = t(expanded ? 'minigames.factLess' : 'minigames.factMore');
+    });
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'button primary';
     closeButton.dataset.i18n = 'dev.closeBtn';
     closeButton.textContent = t('dev.closeBtn');
-    closeButton.addEventListener('click', () => {
-      clearTimeout(autoClose);
-      card.closest('dialog')?.close();
-    });
-    card.append(closeButton);
+    const dismiss = () => card.closest('dialog')?.close();
+    closeButton.addEventListener('click', dismiss);
+    const cornerClose = document.createElement('button');
+    cornerClose.type = 'button';
+    cornerClose.className = 'mg-guide-close minigame-complete-close';
+    cornerClose.textContent = '×';
+    cornerClose.dataset.i18nAria = 'dev.closeBtn';
+    cornerClose.setAttribute('aria-label', t('dev.closeBtn'));
+    cornerClose.addEventListener('click', dismiss);
+    card.append(cornerClose, closeButton);
     return card;
   }
 
   // The game's own #minigame-dialog (surface, Mars orbit, descent). Adds the stage and the completion card the
-  // first time, closes by itself a few seconds after the result and stops the minigame when the dialog closes.
-  const COMPLETE_DELAY_MS = 7000; // game-balance: time to read the result and the "Real fact"
-  let autoClose = 0, dialogWired = false;
+  // first time and stops the minigame when the dialog closes.
+  let dialogWired = false;
   function playInDialog({ run, id, crewName, onFinish, onClose }) {
     const $ = name => document.getElementById(name);
     const dialog = $('minigame-dialog');
@@ -293,18 +332,11 @@
       // The close event arrives a moment after dialog.close(). If another experiment opened the dialog in the
       // meantime (orbit window closing straight into the H-S2 descent), it is not the one to stop: play() already
       // closed the previous minigame.
-      dialog.addEventListener('click', ev => {
-        if (ev.target === dialog && dialog.classList.contains('is-complete')) {
-          clearTimeout(autoClose);
-          dialog.close();
-        }
-      });
       dialog.addEventListener('close', () => {
         if (dialog.open) return;
-        clearTimeout(autoClose); close(); dialog.classList.remove('is-complete', 'is-irradiated', 'is-amplified');
+        close(); dialog.classList.remove('is-complete', 'is-irradiated', 'is-amplified');
       });
     }
-    clearTimeout(autoClose);
     return play({ dialog, kicker: $('minigame-kicker'), title: $('minigame-title'), brief: $('minigame-brief'), summary: $('minigame-summary'), stage }, {
       run, id, crewName, onClose,
       onFinish(result) {

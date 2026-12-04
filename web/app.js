@@ -118,6 +118,9 @@
   const HABITAT_ID = 'service-habitat-mars', HABITAT_SLOTS = (rocket = state.rocket) => rocket.missionModules * ITEMS_PER_MISSION_MODULE, LANDING_MAX = () => rule('maxLandingMassKg',3800);
   const MAX_ROCKET_MODULES = 6; // game-balance
   const ITEMS_PER_MISSION_MODULE = 4; // game-balance
+  const equipmentModule = (rocket, id, index) => rocket.habitatPlacement?.[id] ?? Math.floor(index / ITEMS_PER_MISSION_MODULE);
+  const moduleEquipment = (rocket, moduleIndex) => rocket.habitat.filter((id, index) => equipmentModule(rocket, id, index) === moduleIndex);
+  const equipmentPlacement = rocket => Object.fromEntries(rocket.habitat.map((id, index) => [id, equipmentModule(rocket, id, index)]));
   const moduleCount = rocket => 2 + rocket.stages.length + rocket.missionModules;
   const CABIN_SLOTS = () => rule('cabinModuleSlots',4), TWR_MIN = () => rule('minSafeLiftoffTwr',1.2), TWR_BARE = () => rule('minBareLiftoffTwr',1), UPPER_TWR = () => rule('minUpperStageTwr',.3);
   const stageName = key => key==='booster'?t('planner.stage1Name'):t('planner.stageNName',{n:+key.slice(6)+2});
@@ -138,9 +141,16 @@
     return {ok:true,twr:m.twr,seconds:ascentSeconds(m.twr),accel:(m.twr-1)/(ASCENT.refTwr-1)};
   }
   const ORBIT = { altKm: 400, velMs: 7670 }; // game: ISS-like orbit; 7,670 m/s ≈ √(GM/r) at 400 km (derived)
+  const MIN_MARS_PROPULSION_STAGES = 2; // game-balance
   // Check both Δv limits after ascent, before opening any orbital activities.
   // warn: the launch review (future); detail: the debrief (past).
   function abortOf(m){
+    if(state.world==='mars' && m.stack && m.stack.length<MIN_MARS_PROPULSION_STAGES){
+      const vars={min:MIN_MARS_PROPULSION_STAGES};
+      return {ok:false,sea:true,pad:t('launch.pad.splashdown'),reason:'too-few-stages',
+        status:t('launch.abort.stageCountTitle'),title:t('launch.abort.stageCountTitle'),
+        warn:t('launch.abort.stageCountWarn',vars),detail:t('launch.abort.stageCountDetail',vars)};
+    }
     if(!m.ready||!LV().failures)return null;
     const vNum=Math.round(m.dv/m.leo*ORBIT.velMs),v=U.velocityMs(vNum),orbVel=U.velocityMs(ORBIT.velMs),base={ok:false,sea:true,pad:t('launch.pad.splashdown')};
     if(!m.orbit)return {...base,reason:'no-orbit',status:t('launch.abort.noOrbitStatus'),title:t('launch.abort.noOrbitTitle'),
@@ -232,12 +242,19 @@
   const net = window.ASTRO_NET || {enabled:false,mode:'solo',isHost:false,isGuest:false,peers:[],cached:{},available:()=>false,owns:()=>true,peerOf:()=>null,on:()=>()=>{},setPhase(){},setState(){},emit(){},act(){},start(){},getPlayerName:()=>'',setPlayerName:n=>n,isPlayerNameLocked:()=>false,sanitizePlayerName:n=>String(n||''),listRooms:async()=>({rooms:[]}),checkRoom:async()=>({exists:false}),getLeaderboard:async()=>({tab:'missions',entries:[]}),submitScore:async()=>({}),recordSoloScore:()=>false,getSoloLeaderboard:()=>({tab:'missions',entries:[]})};
   // The host tells the room which screen it is on; a guest follows (guestScreen) and never changes it alone.
   let lastCockpitGuideId = null;
-  const showScreen = (id, { localOnly = false } = {}) => {if(id==='menu'&&net.mode!=='solo'){void leaveRoomToMenu();return;}state.screen=id;$$('.screen').forEach(screen=>screen.classList.toggle('active',screen.id===id));window.scrollTo(0,0);if(id!=='cockpit'){lastCockpitGuideId=null;window.ASTRO_MINIGAME_GUIDE?.close('cockpit');window.ASTRO_COCKPIT_STATIONS?.unmount();}if(id!=='lobby'&&id!=='settings'&&(mpExpanded||editingPlayerName)){mpExpanded=false;editingPlayerName=false;syncMpExpansionUI();renderModeStep();renderLobbyStepper();}if(id==='planner'){renderPlanner();maybeAutoOpenWizard();}if(id==='lobby'&&state.lobbyStep==='mode'&&mpExpanded)refreshRoomBrowser();if(!localOnly)net.setPhase(id);lockGuest();};
+  let syncAudioForScreen = () => {};
+  const showScreen = (id, { localOnly = false } = {}) => {if(id==='menu'&&net.mode!=='solo'){void leaveRoomToMenu();return;}state.screen=id;$$('.screen').forEach(screen=>screen.classList.toggle('active',screen.id===id));window.scrollTo(0,0);if(id!=='cockpit'){lastCockpitGuideId=null;window.ASTRO_MINIGAME_GUIDE?.close('cockpit');window.ASTRO_COCKPIT_STATIONS?.unmount();}if(id!=='lobby'&&id!=='settings'&&(mpExpanded||editingPlayerName)){mpExpanded=false;editingPlayerName=false;syncMpExpansionUI();renderModeStep();renderLobbyStepper();}if(id==='planner'){renderPlanner();maybeAutoOpenWizard();}if(id==='lobby'&&state.lobbyStep==='mode'&&mpExpanded)refreshRoomBrowser();if(!localOnly)net.setPhase(id);lockGuest();syncAudioForScreen(id);};
   let settingsReturnScreen = 'menu';
-  const openSettings = () => { settingsReturnScreen = state.screen; window.ASTRO_SETTINGS?.syncUI(); showScreen('settings', { localOnly: true }); };
+  const openSettings = () => {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    settingsReturnScreen = state.screen;
+    window.ASTRO_SETTINGS?.syncUI();
+    showScreen('settings', { localOnly: true });
+  };
   const settingsGear = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 1h4l.5 2.3 1.8.8 2-1.3 2.8 2.8-1.3 2 .8 1.8L23 10v4l-2.4.5-.8 1.8 1.3 2-2.8 2.8-2-1.3-1.8.8L14 23h-4l-.5-2.4-1.8-.8-2 1.3-2.8-2.8 1.3-2-.8-1.8L1 14v-4l2.4-.5.8-1.8-1.3-2 2.8-2.8 2 1.3 1.8-.8L10 1Zm2 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>';
-  $$('.screen:not(#settings) .app-header').forEach(header => {
+  const makeSettingsShortcut = (id) => {
     const button = document.createElement('button');
+    if (id) button.id = id;
     button.className = 'header-settings-shortcut';
     button.type = 'button';
     button.dataset.i18nAria = 'menu.settings';
@@ -245,12 +262,16 @@
     button.setAttribute('aria-label', t('menu.settings'));
     button.title = t('menu.settings');
     button.innerHTML = settingsGear;
+    button.addEventListener('click', openSettings);
+    return button;
+  };
+  $$('.screen:not(#settings) .app-header').forEach(header => {
     const controls = header.querySelector('.header-side,.lobby-header-controls') || header;
     const guide = controls.querySelector('.wizard-toggle-btn');
     if (guide) controls.append(guide);
-    controls.append(button);
-    button.addEventListener('click', openSettings);
+    controls.append(makeSettingsShortcut());
   });
+  $('#surface .surface-site')?.append(makeSettingsShortcut('surface-settings-btn'));
   let toastTimer;
   const toast = (message, ms = 3500) => {const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),ms);};
   const contactEmail = 'sabor.pinguim@proton.me';
@@ -270,6 +291,7 @@
       finally{ field.remove(); }
       if(!copied) return;
     }
+    window.ASTRO_SFX?.emailCopied?.();
     toast(t('menu.emailCopied',{email:contactEmail}));
   }
 
@@ -354,7 +376,10 @@
   crewNextMedia.addEventListener('change', renderLobbyStepper);
   function selectSite(id, focus = true){
     if(!SITES_INFO[id]) return;
-    if(!net.isGuest) state.site = id;
+    if(!net.isGuest){
+      state.site = id;
+      if(focus) window.ASTRO_SFX?.moduleStep?.(1);
+    }
     renderSiteStep();
     renderLobby();
     window.dispatchEvent(new CustomEvent('astro:site', { detail: { id: state.site, focus } }));
@@ -860,6 +885,7 @@
     $$('#difficulty-buttons [data-difficulty]').forEach(button => button.addEventListener('click', () => {
       if(net.isGuest) return;
       setDifficulty(button.dataset.difficulty);
+      window.ASTRO_SFX?.moduleStep?.(1);
       syncSetup();
       $(`#difficulty-buttons [data-difficulty="${state.difficulty}"]`)?.focus({preventScroll:true});
     }));
@@ -918,7 +944,7 @@
       return `<span class="tag room-player${isYou?' is-you':''}">${esc(pName)}${kick}</span>`;
     }).join('');
     const roomLabel=formatRoomName(net.roomName);
-    panel.innerHTML=`<div class="room-head"><span class="micro">${t('lobby.room.label')}</span><strong class="room-code">${esc(net.code)}</strong>${roomLabel?`<span class="tag">${esc(roomLabel)}</span>`:''}${net.hasPassword?`<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>`:''}${net.isPrivate?`<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>`:''}<button class="button" type="button" id="room-copy">${t('lobby.room.copyLink')}</button></div><span class="room-note">${lost?t('lobby.room.reconnecting'):net.isHost?t('lobby.room.hostNote'):t('lobby.room.guestNote')}</span>${!nameLocked?`<div class="room-name-edit"><span class="micro">${t('lobby.roomBrowser.playerNameLabel')}</span><input class="mp-input" id="room-player-name" maxlength="20" autocomplete="nickname" placeholder="${esc(t('lobby.roomBrowser.playerNamePlaceholder'))}"><button class="button secondary" type="button" id="room-name-confirm">${t('lobby.roomBrowser.confirmNameBtn')}</button></div>`:''}<div class="room-players"><span class="micro">${t('lobby.room.playersLabel')}</span><div class="room-player-list">${playersHtml}</div></div><button class="button primary room-leave-btn" type="button" id="room-leave">${t('lobby.room.leave')}</button>`;
+    panel.innerHTML=`<div class="room-head"><span class="micro">${t('lobby.room.label')}</span><strong class="room-code">${esc(net.code)}</strong>${roomLabel?`<span class="tag">${esc(roomLabel)}</span>`:''}${net.hasPassword?`<span class="tag">${t('lobby.roomBrowser.lockedBadge')}</span>`:''}${net.isPrivate?`<span class="tag">${t('lobby.roomBrowser.privateBadge')}</span>`:''}<button class="button" type="button" id="room-copy">${t('lobby.room.copyLink')}</button></div>${lost?`<span class="room-note">${t('lobby.room.reconnecting')}</span>`:!net.isHost?`<span class="room-note">${t('lobby.room.guestNote')}</span>`:''}${!nameLocked?`<div class="room-name-edit"><span class="micro">${t('lobby.roomBrowser.playerNameLabel')}</span><input class="mp-input" id="room-player-name" maxlength="20" autocomplete="nickname" placeholder="${esc(t('lobby.roomBrowser.playerNamePlaceholder'))}"><button class="button secondary" type="button" id="room-name-confirm">${t('lobby.roomBrowser.confirmNameBtn')}</button></div>`:''}<div class="room-players"><span class="micro">${t('lobby.room.playersLabel')}</span><div class="room-player-list">${playersHtml}</div></div><button class="button primary room-leave-btn" type="button" id="room-leave">${t('lobby.room.leave')}</button>`;
     $('#room-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(net.link);toast(t('lobby.room.linkCopied'));}catch{prompt(t('lobby.room.copyPrompt'),net.link);}});
     $('#room-leave').addEventListener('click',()=>{leaveRoomToMenu();});
     // The armed player lives in kickArmed, so a redraw in between (a peers update) keeps the confirmation.
@@ -967,7 +993,7 @@
       const bio=$('#crew-bio-card');
       if(bio){
         bio.style.setProperty('--crew',p.color);
-        bio.innerHTML=`<div class="crew-bio-head"><span class="crew-bio-role">${esc(p.role)}</span><span class="crew-bio-perk-tag">${esc(p.perk)}</span></div><p class="crew-bio-quote">“${esc(p.quote)}”</p><p class="crew-bio-perk">${esc(p.perkText)}</p>`;
+        bio.innerHTML=`<span class="crew-bio-perk-tag">${esc(p.perk)}</span><span class="crew-bio-perk">${esc(p.perkText)}</span>`;
       }
       const canTake=net.mode!=='solo'&&net.joinable&&!seatStatus(p.id).player;
       seatAction.innerHTML=canTake?`<button class="invite" type="button" aria-label="${t('lobby.takeSeatBtn')}: ${esc(p.name)}">${t('lobby.takeSeatBtn')}</button>`:'';
@@ -997,7 +1023,11 @@
       :st.dv?`Δv ${U.velocityMs(st.dv)} · TWR ${U.decimal(key==='booster'?m.twr:st.twr,2)}`:st.issue&&key!=='booster'?t('planner.deadWeight'):'';
     if(key==='booster')return [t('planner.stage1Title'),engineSub(r.booster)+(r.booster.fins?t('planner.plusFins'):''),status];
     if(key==='cabin')return [t('planner.cabinTitle'),t('planner.cabinSlotsCount',{used:r.cabin.length,total:CABIN_SLOTS()}),''];
-    if(key.startsWith('habitat'))return [t('planner.assembly.step.habitat'),t('planner.assembly.missionCapacity',{used:r.habitat.length,total:HABITAT_SLOTS()}),''];
+    if(key.startsWith('habitat')){
+      const index=key==='habitat'?0:+key.slice(8);
+      const used=moduleEquipment(r,index).length;
+      return [t('planner.assembly.step.habitat'),t('planner.assembly.missionCapacity',{used,total:ITEMS_PER_MISSION_MODULE}),''];
+    }
     const i=+key.slice(6),stage=r.stages[i],item=stage?.item;if(stage?.type==='booster')return [t('planner.stageNTitle',{n:i+2}),engineSub(stage),status];return [t('planner.stageBayTitle',{n:i+2}),item?shortName(item):t('planner.emptyBay'),''];
   }
   // An engine and a tank work together only when they hold the same propellants (specs: `propellants`).
@@ -1275,7 +1305,9 @@
     const group=CABIN_GROUPS.find(g=>g[0]===tab);
     return group?group[2]:CABIN_GROUPS.flatMap(g=>g[2]);
   }
-  const installedIn = sel => isBooster(sel)?[boosterFor(sel).fins]:sel.kind==='habitat'?state.rocket.habitat:state.rocket.cabin;
+  const installedIn = sel => isBooster(sel)?[boosterFor(sel).fins]:sel.kind==='habitat'
+    ? moduleEquipment(state.rocket,sel.index??0)
+    : state.rocket.cabin;
   // Flags a catalog engine or tank whose propellants differ from the partner already installed in the selected stage.
   function fuelClash(id){
     const sel=state.sel;if(!isBooster(sel)||!LV().fuelTypes)return '';
@@ -1475,11 +1507,11 @@
       if(action==='addStage')addStage(rocket.stages.length);
       else if(action==='removeStage')removeStage(sel.index);
       else if(action==='addMissionModule')addMissionModule(state.rocket.missionModules);
-      else removeMissionModule(sel.index||state.rocket.missionModules-1);
+      else removeMissionModule(sel.index??0);
     }));
     const [,stageSub,stageStatus]=propulsion?moduleLabel(moduleKey(sel),DATA?metrics():null):['','',''];
     const summaryText=propulsion?(stageStatus?`${stageSub} · ${stageStatus}`:stageSub)
-      :sel.kind==='habitat'?t('planner.assembly.missionCapacity',{used:rocket.habitat.length,total:HABITAT_SLOTS()})
+      :sel.kind==='habitat'?t('planner.assembly.missionCapacity',{used:installedIn(sel).length,total:ITEMS_PER_MISSION_MODULE})
       :t('planner.summaryCabin',{used:rocket.cabin.length,total:CABIN_SLOTS()});
     $('#catalog-summary').hidden=!summaryText;
     $('#catalog-summary').textContent=summaryText;
@@ -1558,11 +1590,15 @@
   $('#assembly-back').addEventListener('click',()=>goToAssembly(assemblySections[assemblySections.indexOf(assemblySection())-1]));
   $('#assembly-next').addEventListener('click',()=>goToAssembly(assemblySections[assemblySections.indexOf(assemblySection())+1]));
   function renderPlanner(){renderTelemetry();renderRocket();renderAssemblyStepper();renderCatalog();renderWizard();syncSetup();}
-  function selectModule(key,tab){
-    if(!rocketKeys().includes(key))return;
+  function selectModule(key,tab,silent=false){
+    const keys=rocketKeys();
+    const nextIdx=keys.indexOf(key);
+    if(nextIdx<0)return;
+    const prevIdx=keys.indexOf(moduleKey(state.sel));
     state.sel=parseKey(key);
     visitedAssembly.add(assemblySection());
     state.tab=isBooster(state.sel)?(tab==='fins'?'fins':'sets'):state.sel.kind==='habitat'?(tab==='minigame'?'minigame':'engineering'):(tab||'helena');
+    if(!silent && prevIdx>=0 && prevIdx!==nextIdx)window.ASTRO_SFX?.moduleStep?.(nextIdx>prevIdx?1:-1);
     window.dispatchEvent(new CustomEvent('astro:focus-module',{detail:key}));
     renderPlanner();
   }
@@ -1611,11 +1647,14 @@
       if(moduleCount(state.rocket)>=MAX_ROCKET_MODULES)return t('planner.errors.noRoomStage');
       state.rocket.missionModules++;
     },
-    removeMissionModule(){
+    removeMissionModule(moduleIndex=state.rocket.missionModules-1){
       const rocket=state.rocket;
       if(rocket.missionModules<=1)return t('planner.errors.unknownModule');
-      const excess=rocket.habitat.length-HABITAT_SLOTS()+ITEMS_PER_MISSION_MODULE;
+      if(!Number.isInteger(moduleIndex)||moduleIndex<0||moduleIndex>=rocket.missionModules)return t('planner.errors.unknownModule');
+      const excess=moduleEquipment(rocket,moduleIndex).length;
       if(excess>0)return t('planner.assembly.freeSlots',{n:excess});
+      rocket.habitatPlacement=equipmentPlacement(rocket);
+      for(const id of rocket.habitat) if(rocket.habitatPlacement[id]>moduleIndex) rocket.habitatPlacement[id]--;
       rocket.missionModules--;
     },
     setPropulsion(engine,tank,sel){
@@ -1638,21 +1677,49 @@
       const mission=sel.kind==='habitat';
       const items=mission?rocket.habitat:rocket.cabin;
       const index=items.indexOf(id);
+      if(mission){
+        const moduleIndex=sel.index??0;
+        if(!Number.isInteger(moduleIndex)||moduleIndex<0||moduleIndex>=rocket.missionModules)return t('planner.errors.unknownModule');
+        const installed=moduleEquipment(rocket,moduleIndex);
+        if(index<0 && (!HABITAT_PARTS.includes(id) || !part(id)))return t('planner.errors.unknownPart');
+        if(!installed.includes(id)&&installed.length>=ITEMS_PER_MISSION_MODULE)return t('planner.errors.habitatFull',{max:ITEMS_PER_MISSION_MODULE});
+        rocket.habitatPlacement=equipmentPlacement(rocket);
+        if(installed.includes(id)){
+          items.splice(index,1);
+          delete rocket.habitatPlacement[id];
+        }else{
+          if(index<0)items.push(id);
+          rocket.habitatPlacement[id]=moduleIndex;
+        }
+        return;
+      }
       if(index>=0){items.splice(index,1);return;}
-      if(mission?part(id)?.category!=='equipment':!CABIN_GROUPS.some(group=>group[2].includes(id)))return t('planner.errors.unknownPart');
-      const max=mission?HABITAT_SLOTS():CABIN_SLOTS();
-      if(items.length>=max)return t(mission?'planner.errors.habitatFull':'planner.errors.cabinFull',{max});
+      if(!CABIN_GROUPS.some(group=>group[2].includes(id)))return t('planner.errors.unknownPart');
+      const max=CABIN_SLOTS();
+      if(items.length>=max)return t('planner.errors.cabinFull',{max});
       items.push(id);
     },
   };
   function plan(name,...args){
+    const isRemovingPart = name==='togglePart' && (() => {
+      const [id,sel,tab]=args;
+      if(!sel)return false;
+      if(sel.kind==='booster' && tab==='fins')return state.rocket.booster.fins===id;
+      if(sel.kind==='habitat')return installedIn(sel).includes(id);
+      if(sel.kind==='cabin')return state.rocket.cabin.includes(id);
+      return false;
+    })();
+    const isDetach = name==='removeStage' || name==='removeMissionModule' || isRemovingPart;
     if(net.isGuest){
-      if(name==='togglePart'){const [id,sel]=args;if(sel.kind==='cabin'&&!state.rocket.cabin.includes(id)&&state.rocket.cabin.length>=CABIN_SLOTS()){toast(t('planner.errors.cabinFull',{max:CABIN_SLOTS()}));return false;}
-        if(sel.kind==='habitat'&&!state.rocket.habitat.includes(id)&&state.rocket.habitat.length>=HABITAT_SLOTS()){toast(t('planner.errors.habitatFull',{max:HABITAT_SLOTS()}));return false;}}
-      net.act('rocket',name,...args);return true;
+      if(name==='togglePart'){const [id,sel]=args;if(sel.kind==='cabin'&&!state.rocket.cabin.includes(id)&&state.rocket.cabin.length>=CABIN_SLOTS()){toast(t('planner.errors.cabinFull',{max:CABIN_SLOTS()}));window.ASTRO_SFX?.error?.();return false;}
+        if(sel.kind==='habitat'&&!installedIn(sel).includes(id)&&installedIn(sel).length>=ITEMS_PER_MISSION_MODULE){toast(t('planner.errors.habitatFull',{max:ITEMS_PER_MISSION_MODULE}));window.ASTRO_SFX?.error?.();return false;}}
+      net.act('rocket',name,...args);
+      if(isDetach)window.ASTRO_SFX?.detach?.(); else window.ASTRO_SFX?.attach?.();
+      return true;
     }
     const error=ROCKET_ACTIONS[name](...args);
-    if(error){toast(error);return false;}
+    if(error){toast(error);window.ASTRO_SFX?.error?.();return false;}
+    if(isDetach)window.ASTRO_SFX?.detach?.(); else window.ASTRO_SFX?.attach?.();
     if(wizardState.open){
       const step=WIZARD_STEPS[wizardState.step].id;
       const installedSet=name==='setPropulsion'&&step==='booster'&&args[2].kind==='booster';
@@ -1674,10 +1741,10 @@
     state.sel={kind:'booster'};
     state.tab='sets';
   }
-  function addStage(index){if(plan('addStage',index)){toast(t('planner.stageAdded',{n:index+2}));if(!net.isGuest)selectModule(`stage-${index}`);}}
+  function addStage(index){if(plan('addStage',index)){toast(t('planner.stageAdded',{n:index+2}));if(!net.isGuest)selectModule(`stage-${index}`,undefined,true);}}
   function addMissionModule(index){
     const tab=state.sel.kind==='habitat'?state.tab:undefined;
-    if(plan('addMissionModule') && !net.isGuest)selectModule(`habitat-${index}`,tab);
+    if(plan('addMissionModule') && !net.isGuest)selectModule(`habitat-${index}`,tab,true);
   }
   function selectAfterRemoval(previous,kind,index){
     if(net.isGuest || previous.kind!==kind || (previous.index||0)<index)return;
@@ -1696,7 +1763,7 @@
   }
   function removeMissionModule(index){
     const previous=state.sel;
-    if(plan('removeMissionModule'))selectAfterRemoval(previous,'habitat',index);
+    if(plan('removeMissionModule',index))selectAfterRemoval(previous,'habitat',index);
   }
   function togglePart(id){plan('togglePart',id,{...state.sel},state.tab);}
 
@@ -2041,6 +2108,7 @@
     if(rocketNeedsReview(state.rocket)){toast(t('planner.assembly.review'));return;}
     const m=metrics(),lift=liftoffOf(m),abort=lift.ok?abortOf(m):null,warnings=[];
     const addWarning = (text, key, tab, focusSelector) => warnings.push({ text, key, tab, focusSelector });
+    if(abort?.reason==='too-few-stages')addWarning(abort.warn,'booster','sets');
     if (!lift.ok) {
       const tab = ['no-tank', 'propellant'].includes(lift.reason) ? 'tank' : 'engine';
       addWarning(lift.status, 'booster', tab);
@@ -2073,7 +2141,9 @@
       addWarning(t('launch.risks.noMars', { marsDv: U.velocityMs(m.marsDv), transfer: U.velocityMs(m.transfer) }), m.refuelStage.key, 'tank');
     }
     }
-    $('#launch-title').textContent=!lift.ok?t('launch.titleNoPad'):abort?(abort.reason==='no-orbit'?t('launch.titleNoOrbit'):t('launch.titleNoMars')):warnings.length?t('launch.titleRisks'):t('launch.titleReady');
+    const abortTitle = abort?.reason==='too-few-stages' ? abort.title
+      : t(abort?.reason==='no-orbit'?'launch.titleNoOrbit':'launch.titleNoMars');
+    $('#launch-title').textContent=!lift.ok?t('launch.titleNoPad'):abort?abortTitle:warnings.length?t('launch.titleRisks'):t('launch.titleReady');
     $('#launch-message').textContent=!lift.ok?t('launch.msgNoPad',{detail:lift.detail}):abort?t('launch.msgAbort',{warn:abort.warn}):warnings.length&&!LV().failures?t('launch.msgEasy'):warnings.length?t('launch.msgRisks'):t('launch.msgReady');
     const summary = $('#launch-summary');
     summary.querySelector('.launch-risks')?.remove();
@@ -2254,6 +2324,7 @@
   $('#leaderboard-refresh')?.addEventListener('click',()=>loadLeaderboardScreen());
   $('#results-open-lb')?.addEventListener('click',()=>openLeaderboard(net.mode==='solo'?'solo':'server'));
   $('#settings-button')?.addEventListener('click',openSettings);
+  $('#menu-settings-top-btn')?.addEventListener('click',openSettings);
   $('#contact-link')?.addEventListener('click',()=>{void copyContactEmail();});
   $('#settings-back')?.addEventListener('click',()=>showScreen(settingsReturnScreen, { localOnly: true }));
   $('#lobby-back').addEventListener('click',()=>{
@@ -2681,12 +2752,46 @@
       maxClicksPerS: 30, // game-balance (manifest)
       volume: 0.3, // game-balance: under the surface bed (0.35)
     };
+    // Pre-EVA radiation music mix (game-balance): volumes, crossfade and solar-storm ducking.
+    const LANDING_EVA_FADE_S = 3.2; // game-balance: landing ambience tail over EVA loading
+    const MUSIC_MIX = {
+      files: {
+        void: 'assets/audio/rad_void_theme.wav',
+        prep: 'assets/audio/rad_prep_theme.wav',
+        flight: 'assets/audio/rad_flight_theme.wav',
+      },
+      volume: { void: 0.45, prep: 0.40, flight: 0.42 },
+      stormDuck: 0.14,
+      fadeInS: 4.0,
+      fadeOutS: 1.5,
+    };
+    const AUDIO_MUTE_KEY = 'astro_audio_muted';
+    const AUDIO_SFX_KEY = 'astro_sfx_enabled';
+    const AUDIO_MUSIC_VOL_KEY = 'astro_music_volume';
+    const DEFAULT_MUSIC_VOL = 0.35;
+    const loadSavedMute = () => { try { return localStorage.getItem(AUDIO_MUTE_KEY) === '1'; } catch { return false; } };
+    const loadSavedSfx = () => { try { return localStorage.getItem(AUDIO_SFX_KEY) !== '0'; } catch { return true; } };
+    const loadSavedMusicVol = () => {
+      try {
+        const saved = localStorage.getItem(AUDIO_MUSIC_VOL_KEY);
+        if (saved === null) return DEFAULT_MUSIC_VOL;
+        const raw = Number(saved);
+        return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw / 100)) : DEFAULT_MUSIC_VOL;
+      } catch { return DEFAULT_MUSIC_VOL; }
+    };
     const radAudio = {
-      muted: false,
+      muted: loadSavedMute(),
+      sfxEnabled: loadSavedSfx(),
+      musicVolume: loadSavedMusicVol(),
       bed: null,
       ctx: null,
       geigerTimer: null,
       clicks: null,
+      music: {},
+      activeMusic: null,
+      desiredMusic: 'prep',
+      unlocked: false,
+      stormActive: false,
       ensureCtx() {
         if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
           this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2694,7 +2799,7 @@
         if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
       },
       tone(freq, dur = 0.08, type = 'triangle', gain = 0.05) {
-        if (this.muted) return;
+        if (this.muted || !this.sfxEnabled) return;
         this.ensureCtx();
         if (!this.ctx) return;
         const osc = this.ctx.createOscillator();
@@ -2707,7 +2812,646 @@
         osc.start();
         osc.stop(this.ctx.currentTime + dur);
       },
+      uiClick(pitch = 1) {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(950 * pitch, now);
+        filt.connect(this.ctx.destination);
+        // Warm, cushioned 3-note cosmic "trarim" (A3 -> D4 -> F#4)
+        [220, 293.66, 369.99].forEach((freq, idx) => {
+          const start = now + idx * 0.038;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * pitch, start);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.018, start + 0.016);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+          osc.connect(g).connect(filt);
+          osc.start(start);
+          osc.stop(start + 0.24);
+        });
+      },
+      sfxSoftTap() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(660, now + 0.045);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.022, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      },
+      sfxTwoTone(notes) {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        notes.forEach((freq, idx) => {
+          const start = now + idx * 0.045;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.028, start + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.18);
+        });
+      },
+      sfxDifficulty() {
+        this.sfxTwoTone([329.63, 440]);
+      },
+      sfxForward() {
+        this.sfxTwoTone([293.66, 440]);
+      },
+      sfxBack() {
+        this.sfxTwoTone([220, 261.63]);
+      },
+      sfxPartAttach() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Soft mechanical lock: low thump + crisp harmonic confirm
+        const thump = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        thump.type = 'triangle';
+        thump.frequency.setValueAtTime(145, now);
+        thump.frequency.exponentialRampToValueAtTime(88, now + 0.07);
+        tg.gain.setValueAtTime(0.0001, now);
+        tg.gain.linearRampToValueAtTime(0.045, now + 0.008);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+        thump.connect(tg).connect(this.ctx.destination);
+        thump.start(now);
+        thump.stop(now + 0.095);
+
+        const ping = this.ctx.createOscillator();
+        const pg = this.ctx.createGain();
+        ping.type = 'sine';
+        ping.frequency.setValueAtTime(440, now + 0.025);
+        ping.frequency.exponentialRampToValueAtTime(587.33, now + 0.095);
+        pg.gain.setValueAtTime(0.0001, now + 0.025);
+        pg.gain.linearRampToValueAtTime(0.024, now + 0.038);
+        pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        ping.connect(pg).connect(this.ctx.destination);
+        ping.start(now + 0.025);
+        ping.stop(now + 0.15);
+      },
+      sfxPartDetach() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(175, now + 0.095);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.028, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      },
+      sfxModuleStep(dir = 1) {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const up = dir >= 0;
+        // Soft mechanical slide/detent in the same vibe as attach/detach
+        const tick = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        tick.type = 'triangle';
+        tick.frequency.setValueAtTime(up ? 175 : 235, now);
+        tick.frequency.exponentialRampToValueAtTime(up ? 235 : 165, now + 0.055);
+        tg.gain.setValueAtTime(0.0001, now);
+        tg.gain.linearRampToValueAtTime(0.032, now + 0.007);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+        tick.connect(tg).connect(this.ctx.destination);
+        tick.start(now);
+        tick.stop(now + 0.08);
+
+        const chime = this.ctx.createOscillator();
+        const cg = this.ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(up ? 392 : 329.63, now + 0.018);
+        cg.gain.setValueAtTime(0.0001, now + 0.018);
+        cg.gain.linearRampToValueAtTime(0.018, now + 0.028);
+        cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+        chime.connect(cg).connect(this.ctx.destination);
+        chime.start(now + 0.018);
+        chime.stop(now + 0.105);
+      },
+      sfxError() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [175, 145].forEach((freq, idx) => {
+          const start = now + idx * 0.075;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.032, start + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.07);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.08);
+        });
+      },
+      sfxRestart() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [466.16, 349.23, 523.25].forEach((freq, idx) => {
+          const start = now + idx * 0.042;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.024, start + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.12);
+        });
+      },
+      sfxResult(stars) {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = stars <= 0
+          ? [293.66, 220]
+          : stars === 1
+            ? [293.66, 369.99]
+            : stars === 2
+              ? [293.66, 369.99, 440]
+              : [293.66, 369.99, 440, 587.33];
+        notes.forEach((freq, idx) => {
+          const start = now + idx * 0.065;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.026, start + 0.014);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.26);
+        });
+      },
+      _noiseBuf: null,
+      _roar: null,
+      _pump: null,
+      getNoiseBuffer() {
+        if (this._noiseBuf || !this.ctx) return this._noiseBuf;
+        const len = this.ctx.sampleRate * 2;
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this._noiseBuf = buf;
+        return buf;
+      },
+      sfxCountdownBeep(final = false) {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(final ? 1174.66 : 880, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(final ? 0.045 : 0.028, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + (final ? 0.36 : 0.11));
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (final ? 0.38 : 0.12));
+      },
+      sfxArmRetract() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.linearRampToValueAtTime(76, now + 0.55);
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(280, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.032, now + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+        osc.connect(filt).connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.62);
+      },
+      setRocketRoar(intensity) {
+        const level = Math.max(0, Math.min(1, Number(intensity) || 0));
+        if (this.muted || !this.sfxEnabled || level <= 0.005) {
+          this.stopRocketRoar();
+          return;
+        }
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (!this._roar) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.getNoiseBuffer();
+          src.loop = true;
+          const filt = this.ctx.createBiquadFilter();
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(320, now);
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.0001, now);
+          src.connect(filt).connect(nGain).connect(this.ctx.destination);
+          src.start(now);
+
+          const sub = this.ctx.createOscillator();
+          sub.type = 'sawtooth';
+          sub.frequency.setValueAtTime(52, now);
+          const sFilt = this.ctx.createBiquadFilter();
+          sFilt.type = 'lowpass';
+          sFilt.frequency.setValueAtTime(130, now);
+          const sGain = this.ctx.createGain();
+          sGain.gain.setValueAtTime(0.0001, now);
+          sub.connect(sFilt).connect(sGain).connect(this.ctx.destination);
+          sub.start(now);
+          this._roar = { src, filt, nGain, sub, sGain };
+        }
+        this._roar.filt.frequency.setTargetAtTime(180 + level * 460, now, 0.08);
+        this._roar.nGain.gain.setTargetAtTime(level * 0.14, now, 0.08);
+        this._roar.sGain.gain.setTargetAtTime(level * 0.065, now, 0.08);
+      },
+      stopRocketRoar() {
+        if (!this._roar) return;
+        const r = this._roar;
+        this._roar = null;
+        try {
+          const now = this.ctx?.currentTime ?? 0;
+          r.nGain.gain.setTargetAtTime(0.0001, now, 0.05);
+          r.sGain.gain.setTargetAtTime(0.0001, now, 0.05);
+          setTimeout(() => { try { r.src.stop(); r.sub.stop(); } catch {} }, 180);
+        } catch {}
+      },
+      setPumpHum(intensity) {
+        const level = Math.max(0, Math.min(1, Number(intensity) || 0));
+        if (this.muted || !this.sfxEnabled || level <= 0.005) {
+          this.stopPumpHum();
+          return;
+        }
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (!this._pump) {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(98, now);
+          const filt = this.ctx.createBiquadFilter();
+          filt.type = 'lowpass';
+          filt.frequency.setValueAtTime(240, now);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          osc.connect(filt).connect(g).connect(this.ctx.destination);
+          osc.start(now);
+          this._pump = { osc, g };
+        }
+        this._pump.g.gain.setTargetAtTime(level * 0.04, now, 0.1);
+      },
+      stopPumpHum() {
+        if (!this._pump) return;
+        const p = this._pump;
+        this._pump = null;
+        try {
+          const now = this.ctx?.currentTime ?? 0;
+          p.g.gain.setTargetAtTime(0.0001, now, 0.05);
+          setTimeout(() => { try { p.osc.stop(); } catch {} }, 160);
+        } catch {}
+      },
+      stopCutsceneLoops() {
+        this.stopRocketRoar();
+        this.stopPumpHum();
+      },
+      sfxRcsPuff() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.getNoiseBuffer();
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(1400, now);
+        filt.Q.setValueAtTime(1.4, now);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.038, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        src.connect(filt).connect(g).connect(this.ctx.destination);
+        src.start(now);
+        src.stop(now + 0.26);
+      },
+      sfxStageSep() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const thud = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(190, now);
+        thud.frequency.exponentialRampToValueAtTime(52, now + 0.18);
+        tg.gain.setValueAtTime(0.0001, now);
+        tg.gain.linearRampToValueAtTime(0.09, now + 0.008);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        thud.connect(tg).connect(this.ctx.destination);
+        thud.start(now);
+        thud.stop(now + 0.24);
+
+        const hiss = this.ctx.createBufferSource();
+        hiss.buffer = this.getNoiseBuffer();
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'highpass';
+        filt.frequency.setValueAtTime(900, now);
+        const hg = this.ctx.createGain();
+        hg.gain.setValueAtTime(0.0001, now + 0.02);
+        hg.gain.linearRampToValueAtTime(0.055, now + 0.05);
+        hg.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+        hiss.connect(filt).connect(hg).connect(this.ctx.destination);
+        hiss.start(now + 0.02);
+        hiss.stop(now + 0.45);
+      },
+      sfxDockClamp() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.14].forEach((offset, idx) => {
+          const t0 = now + offset;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(idx === 0 ? 150 : 120, t0);
+          osc.frequency.exponentialRampToValueAtTime(58, t0 + 0.12);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(0.08, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.16);
+        });
+        const seal = this.ctx.createOscillator();
+        const sg = this.ctx.createGain();
+        seal.type = 'sine';
+        seal.frequency.setValueAtTime(523.25, now + 0.26);
+        sg.gain.setValueAtTime(0.0001, now + 0.26);
+        sg.gain.linearRampToValueAtTime(0.028, now + 0.28);
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+        seal.connect(sg).connect(this.ctx.destination);
+        seal.start(now + 0.26);
+        seal.stop(now + 0.52);
+      },
+      sfxTouchdown() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const thud = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(110, now);
+        thud.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+        tg.gain.setValueAtTime(0.0001, now);
+        tg.gain.linearRampToValueAtTime(0.1, now + 0.012);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+        thud.connect(tg).connect(this.ctx.destination);
+        thud.start(now);
+        thud.stop(now + 0.36);
+      },
+      sfxSplashdown() {
+        if (this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.getNoiseBuffer();
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(620, now);
+        filt.frequency.exponentialRampToValueAtTime(220, now + 0.75);
+        filt.Q.setValueAtTime(0.9, now);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+        src.connect(filt).connect(g).connect(this.ctx.destination);
+        src.start(now);
+        src.stop(now + 0.9);
+      },
+      getMusicClip(id) {
+        if (!MUSIC_MIX.files[id]) return null;
+        if (!this.music[id]) {
+          const clip = new Audio(MUSIC_MIX.files[id]);
+          clip.loop = true;
+          clip.volume = 0;
+          this.music[id] = clip;
+        }
+        return this.music[id];
+      },
+      musicTargetVolume(id) {
+        const base = (id === 'flight' && this.stormActive) ? MUSIC_MIX.stormDuck : (MUSIC_MIX.volume[id] ?? 0.16);
+        return base * this.musicVolume;
+      },
+      setMusic(id) {
+        this.desiredMusic = id;
+        if (this.muted || !this.unlocked) return;
+        if (this.activeMusic && this.activeMusic !== id) {
+          const prev = this.music[this.activeMusic];
+          if (prev) this.fade(prev, 0, MUSIC_MIX.fadeOutS, clip => clip.pause());
+        }
+        this.activeMusic = id;
+        if (!id) return;
+        try {
+          const next = this.getMusicClip(id);
+          if (!next) return;
+          const target = this.musicTargetVolume(id);
+          if (target <= 0) { next.volume = 0; next.pause(); return; }
+          if (next.paused) { next.volume = 0; next.play().catch(() => {}); }
+          this.fade(next, target, MUSIC_MIX.fadeInS);
+        } catch { /* file:// or autoplay policy fallback */ }
+      },
+      unlock() {
+        if (this.unlocked) return;
+        this.unlocked = true;
+        this.ensureCtx();
+        if (!this.muted && this.desiredMusic) this.setMusic(this.desiredMusic);
+        this.syncCockpitAudio();
+      },
+      _cockpitBeepTimer: null,
+      playCockpitAmbientFx() {
+        if (state.screen !== 'cockpit' || flight?.cutscene || !this.unlocked || this.muted || !this.sfxEnabled) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const pick = Math.floor(Math.random() * 4);
+        if (pick === 0) {
+          // Soft telemetry ping
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(1046.5, now);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.015, now + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.095);
+        } else if (pick === 1) {
+          // Quick double data-link pip
+          [784, 1046.5].forEach((freq, idx) => {
+            const start = now + idx * 0.065;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, start);
+            g.gain.setValueAtTime(0.0001, start);
+            g.gain.linearRampToValueAtTime(0.013, start + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, start + 0.055);
+            osc.connect(g).connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.065);
+          });
+        } else if (pick === 2) {
+          // Soft avionics relay click
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(240, now + 0.035);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.016, now + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        } else {
+          // Subtle cabin valve micro-hiss
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.getNoiseBuffer();
+          const filt = this.ctx.createBiquadFilter();
+          filt.type = 'bandpass';
+          filt.frequency.setValueAtTime(1600, now);
+          filt.Q.setValueAtTime(1.8, now);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.012, now + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+          src.connect(filt).connect(g).connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.14);
+        }
+      },
+      syncCockpitBeeps(active) {
+        if (!active) {
+          clearTimeout(this._cockpitBeepTimer);
+          this._cockpitBeepTimer = null;
+          return;
+        }
+        if (this._cockpitBeepTimer) return;
+        const schedule = () => {
+          this._cockpitBeepTimer = setTimeout(() => {
+            this._cockpitBeepTimer = null;
+            if (state.screen !== 'cockpit' || !this.unlocked || this.muted || !this.sfxEnabled) return;
+            if (!flight?.cutscene) this.playCockpitAmbientFx();
+            schedule();
+          }, 3500 + Math.random() * 5000);
+        };
+        schedule();
+      },
+      syncCockpitAudio(fault = this.cockpitFault, descentVolume = this.descentVolume, retroVolume = this.retroVolume,
+        landing = this.landingAudioActive) {
+        this.cockpitFault = fault;
+        this.descentVolume = descentVolume;
+        this.retroVolume = retroVolume;
+        this.landingAudioActive = landing;
+        const audible = state.screen === 'cockpit' && this.unlocked && !this.muted && this.sfxEnabled;
+        this.syncCockpitBeeps(audible && !flight?.cutscene);
+        this.setCockpitLoop('cockpitBed', audible, 'cockpit_airflow.wav', 0.27);
+        this.setCockpitLoop('cockpitAlarm', audible && fault, 'cockpit_breaker_alert.wav', 0.42);
+        const fadeOutS = state.screen === 'surface' && !this.muted && this.sfxEnabled ? LANDING_EVA_FADE_S : 0;
+        this.setCockpitLoop('descentClip', audible && landing, 'cockpit_descent.wav', descentVolume, 160, fadeOutS);
+        this.setCockpitLoop('retroClip', audible && landing, 'cockpit_retrofire.wav', retroVolume, 90, fadeOutS);
+      },
+      playTouchdown() {
+        if (!this.unlocked || this.muted || !this.sfxEnabled) return;
+        this.touchdownClip ??= new Audio('assets/audio/cockpit_touchdown.wav');
+        this.touchdownClip.currentTime = 0;
+        this.touchdownClip.volume = 0.34;
+        this.touchdownClip.play().catch(() => {});
+      },
+      setCockpitLoop(key, audible, file, volume, smoothingMs = 0, fadeOutS = 0) {
+        const existing = this[key];
+        if (!audible) {
+          if (!existing) return;
+          const stop = () => {
+            clearInterval(existing.fadeTimer);
+            existing.pause();
+            existing.currentTime = 0;
+            this[key] = null;
+          };
+          if (!fadeOutS || existing.volume <= 0) stop();
+          else if (!existing.fadingOut) {
+            existing.fadingOut = true;
+            this.fade(existing, 0, fadeOutS, stop);
+          }
+          return;
+        }
+        if (existing) {
+          const clip = existing;
+          const now = performance.now();
+          if (clip.fadingOut) {
+            clearInterval(clip.fadeTimer);
+            clip.fadingOut = false;
+            clip.lastMixAt = now;
+          }
+          const blend = smoothingMs ? 1 - Math.exp(-(now - clip.lastMixAt) / smoothingMs) : 1;
+          clip.volume += (volume - clip.volume) * blend;
+          clip.lastMixAt = now;
+          return;
+        }
+        const clip = new Audio(`assets/audio/${file}`);
+        this[key] = clip;
+        clip.loop = true;
+        clip.volume = volume;
+        clip.lastMixAt = performance.now();
+        clip.play().catch(() => {});
+      },
       startSurfaceBed() {
+        this.setMusic(null);
         if (this.muted) return;
         try {
           if (!this.bed) {
@@ -2734,6 +3478,7 @@
         next();
       },
       click() {
+        if (this.muted || !this.sfxEnabled) return;
         try {
           this.clicks ||= GEIGER.files.map(file => {
             const clip = new Audio(`assets/audio/${file}`);
@@ -2751,6 +3496,10 @@
       // arrival ends (STORM_FADE, game mix values; the WAV itself is never changed).
       storm() {
         if (this.muted) return;
+        this.stormActive = true;
+        if (this.activeMusic === 'flight' && this.music.flight && !this.music.flight.paused) {
+          this.fade(this.music.flight, this.musicTargetVolume('flight'), MUSIC_MIX.fadeOutS);
+        }
         try {
           this.stormClip ||= new Audio('assets/audio/rad_storm_2024_05_20.wav');
           this.stormClip.volume = 0;
@@ -2758,10 +3507,20 @@
           this.stormClip.play().catch(() => {});
           this.fade(this.stormClip, STORM_FADE.volume, STORM_FADE.inS);
           clearTimeout(this.stormOut);
-          this.stormOut = setTimeout(() => this.fade(this.stormClip, 0, STORM_FADE.outS, clip => clip.pause()), STORM_FADE.outAtS * 1000);
+          this.stormOut = setTimeout(() => {
+            this.stormActive = false;
+            this.fade(this.stormClip, 0, STORM_FADE.outS, clip => clip.pause());
+            if (!this.muted && this.activeMusic === 'flight' && this.music.flight && !this.music.flight.paused) {
+              this.fade(this.music.flight, this.musicTargetVolume('flight'), MUSIC_MIX.fadeOutS);
+            }
+          }, STORM_FADE.outAtS * 1000);
         } catch { /* file:// or autoplay policy */ }
       },
       calmStorm() {
+        this.stormActive = false;
+        if (!this.muted && this.activeMusic === 'flight' && this.music.flight && !this.music.flight.paused) {
+          this.fade(this.music.flight, this.musicTargetVolume('flight'), MUSIC_MIX.fadeOutS);
+        }
         const clip = this.stormClip;
         if (!clip || clip.paused) return;
         clearTimeout(this.stormOut);
@@ -2777,21 +3536,148 @@
           if (k >= 1) { clearInterval(clip.fadeTimer); done?.(clip); }
         }, 50);
       },
+      stopMusic() {
+        Object.values(this.music).forEach(clip => {
+          clearInterval(clip.fadeTimer);
+          clip.pause();
+          clip.volume = 0;
+        });
+        this.activeMusic = null;
+      },
       stopAll() {
+        this.stormActive = false;
+        this.stopMusic();
+        this.setCockpitLoop('cockpitBed', false);
+        this.setCockpitLoop('cockpitAlarm', false);
+        this.setCockpitLoop('descentClip', false);
+        this.setCockpitLoop('retroClip', false);
+        this.touchdownClip?.pause();
         if (this.bed) { this.bed.pause(); this.bed.currentTime = 0; }
         if (this.stormClip) { clearInterval(this.stormClip.fadeTimer); clearTimeout(this.stormOut); this.stormClip.pause(); }
         clearTimeout(this.geigerTimer);
         this.geigerTimer = null;
       },
+      syncControls() {
+        const cockpitBtn = $('#audio-toggle-cockpit');
+        if (cockpitBtn) cockpitBtn.textContent = this.muted ? t('cockpit.audioOff') : t('cockpit.audioOn');
+        const settingsBtn = $('#settings-audio-btn');
+        const settingsLabel = $('#settings-audio-label');
+        if (settingsBtn) settingsBtn.setAttribute('aria-pressed', String(!this.muted));
+        if (settingsLabel) settingsLabel.textContent = this.muted ? t('settings.audioOff') : t('settings.audioOn');
+        const sfxBtn = $('#settings-sfx-btn');
+        const sfxLabel = $('#settings-sfx-label');
+        if (sfxBtn) sfxBtn.setAttribute('aria-pressed', String(this.sfxEnabled));
+        if (sfxLabel) sfxLabel.textContent = this.sfxEnabled ? t('settings.sfxOn') : t('settings.sfxOff');
+        const volInput = $('#settings-music-vol');
+        const volVal = $('#settings-music-vol-val');
+        const pct = Math.round(this.musicVolume * 100);
+        if (volInput) volInput.value = String(pct);
+        if (volVal) volVal.textContent = `${pct}%`;
+      },
+      setMusicVolume(pct) {
+        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+        this.musicVolume = clamped / 100;
+        try { localStorage.setItem(AUDIO_MUSIC_VOL_KEY, String(clamped)); } catch { /* ignore */ }
+        if (!this.muted && this.activeMusic && this.music[this.activeMusic]) {
+          const clip = this.music[this.activeMusic];
+          clearInterval(clip.fadeTimer);
+          const target = this.musicTargetVolume(this.activeMusic);
+          if (target <= 0) { clip.volume = 0; clip.pause(); }
+          else {
+            if (clip.paused && this.unlocked) clip.play().catch(() => {});
+            clip.volume = target;
+          }
+        }
+        if (this.bed && !this.muted) this.bed.volume = 0.35 * this.musicVolume;
+        this.syncControls();
+      },
+      toggleSfx() {
+        this.sfxEnabled = !this.sfxEnabled;
+        if (!this.sfxEnabled) this.touchdownClip?.pause();
+        try { localStorage.setItem(AUDIO_SFX_KEY, this.sfxEnabled ? '1' : '0'); } catch { /* ignore */ }
+        this.syncControls();
+        this.syncCockpitAudio();
+      },
       toggleMute() {
+        this.unlocked = true;
         this.muted = !this.muted;
+        try { localStorage.setItem(AUDIO_MUTE_KEY, this.muted ? '1' : '0'); } catch { /* ignore */ }
         if (this.muted) this.stopAll();
         else if (state.screen === 'surface') this.startSurfaceBed();
-        $('#audio-toggle-cockpit').textContent = this.muted ? t('cockpit.audioOff') : t('cockpit.audioOn');
+        else if (this.desiredMusic) this.setMusic(this.desiredMusic);
+        this.syncCockpitAudio();
+        this.syncControls();
       }
     };
-    $('#audio-toggle-cockpit').textContent = radAudio.muted ? t('cockpit.audioOff') : t('cockpit.audioOn');
-    $('#audio-toggle-cockpit').addEventListener('click', () => radAudio.toggleMute());
+    syncAudioForScreen = (id) => {
+      radAudio.syncCockpitAudio(false, 0, 0, false);
+      if (id === 'menu') radAudio.setMusic('prep');
+      else if (id === 'results') {
+        radAudio.desiredMusic = null;
+        radAudio.stopMusic();
+      }
+      else if (id === 'lobby' || id === 'planner') radAudio.setMusic('void');
+      else if (id === 'settings' || id === 'leaderboard' || id === 'surface' || id === 'launchpad' || id === 'cockpit') radAudio.setMusic(null);
+    };
+    window.ASTRO_SFX = {
+      click: () => radAudio.uiClick(),
+      emailCopied: () => radAudio.uiClick(2),
+      tap: () => radAudio.sfxSoftTap(),
+      difficulty: () => radAudio.sfxDifficulty(),
+      forward: () => radAudio.sfxForward(),
+      back: () => radAudio.sfxBack(),
+      attach: () => radAudio.sfxPartAttach(),
+      detach: () => radAudio.sfxPartDetach(),
+      moduleStep: (dir) => radAudio.sfxModuleStep(dir),
+      error: () => radAudio.sfxError(),
+      restart: () => radAudio.sfxRestart(),
+      result: (stars) => radAudio.sfxResult(stars),
+      countdownBeep: (final) => radAudio.sfxCountdownBeep(final),
+      armRetract: () => radAudio.sfxArmRetract(),
+      setRocketRoar: (v) => radAudio.setRocketRoar(v),
+      stopRocketRoar: () => radAudio.stopRocketRoar(),
+      setPumpHum: (v) => radAudio.setPumpHum(v),
+      stopCutsceneLoops: () => radAudio.stopCutsceneLoops(),
+      rcsPuff: () => radAudio.sfxRcsPuff(),
+      stageSep: () => radAudio.sfxStageSep(),
+      dockClamp: () => radAudio.sfxDockClamp(),
+      touchdown: () => radAudio.sfxTouchdown(),
+      splashdown: () => radAudio.sfxSplashdown(),
+    };
+    const SILENT_MENU_BTN_SEL = '#play-button, #leaderboard-button, #settings-button, #dev-button, #menu-fullscreen-btn, #contact-link';
+    const FORWARD_BTN_SEL = '#lobby-next, #assembly-next, #launch-button, #launch-confirm, #launch-next-page, #launchpad-skip, #wizard-prompt-start, #wizard-next, #results-replay, #rotate-continue-btn, #dev-eva-start, #mode-solo-btn, #mode-mp-btn';
+    const BACK_BTN_SEL = '#lobby-back, #planner-back, #assembly-back, #settings-back, #leaderboard-back, #settings-button, #menu-settings-top-btn, #surface-settings-btn, #room-leave, #mode-leave-btn, #room-leave-confirm, #room-leave-cancel, #launch-close, #launch-prev-page, #minigame-close, #wizard-prev, #wizard-close, #wizard-prompt-dismiss, #chat-close, #hint-dialog-close, #dev-close, #dev-eva-close, #dev-exp-back, #dev-exp-close';
+    document.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('button');
+      if (!btn) {
+        const modeCard = e.target?.closest?.('[data-mode-card]');
+        if (modeCard && !modeCard.hasAttribute('aria-disabled')) radAudio.sfxForward();
+        return;
+      }
+      if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
+      if (btn.matches(SILENT_MENU_BTN_SEL)) return;
+      if (btn.matches('#site-cards [data-site], #mars-pins [data-mars-pin]')) return;
+      if (btn.matches('[data-difficulty], [data-part], [data-propulsion-stage], [data-mission-module], [data-action="addStage"], [data-action="removeStage"], [data-action="addMissionModule"], [data-action="removeMissionModule"], .mg-restart, #rocket-overview, #rocket-up, #rocket-down')) return;
+      if (btn.matches(FORWARD_BTN_SEL)) { radAudio.sfxForward(); return; }
+      if (btn.matches(BACK_BTN_SEL)) { radAudio.sfxBack(); return; }
+      if (btn.closest('#minigame-dialog')) { radAudio.sfxSoftTap(); return; }
+      if (btn.closest('#menu, #settings, #leaderboard, #lobby, #planner, #launchpad, #results, dialog')) {
+        radAudio.uiClick();
+      }
+    });
+    const unlockAudioOnce = () => {
+      radAudio.unlock();
+      window.removeEventListener('pointerdown', unlockAudioOnce);
+      window.removeEventListener('keydown', unlockAudioOnce);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+    window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+    radAudio.syncControls();
+    $('#audio-toggle-cockpit')?.addEventListener('click', () => radAudio.toggleMute());
+    $('#settings-audio-btn')?.addEventListener('click', () => radAudio.toggleMute());
+    $('#settings-sfx-btn')?.addEventListener('click', () => radAudio.toggleSfx());
+    $('#settings-music-vol')?.addEventListener('input', (e) => radAudio.setMusicVolume(e.target.value));
+    syncAudioForScreen(state.screen || 'menu');
 
     const flight = {
       active: false,
@@ -3036,10 +3922,16 @@
       if (box) { box.hidden = true; box.classList.remove('is-refuel', 'is-mars'); }
       const refArt = $('#cutscene-refuel-art');
       if (refArt) refArt.hidden = true;
+      radAudio.stopCutsceneLoops();
+      radAudio.syncCockpitAudio();
       window.dispatchEvent(new CustomEvent('astro:mars-cutscene', { detail: { active: false } }));
     }
 
     function showFlightCutscene(c) {
+      radAudio.setMusic(null);
+      radAudio.stopCutsceneLoops();
+      c._sfx = {};
+      if (c.kind === 'refuel' && (c.approach ?? 0) > 0) radAudio.sfxRcsPuff();
       const box = $('#flight-cutscene'), refArt = $('#cutscene-refuel-art');
       if (box) {
         if (box.parentElement !== document.body) document.body.append(box);
@@ -3653,6 +4545,7 @@
       cancelAnimationFrame(flight.raf);
       crewToast(t('cockpit.toasts.arrivedSite', { site: SITES_INFO[state.site].name }));
       startSurface();
+      radAudio.playTouchdown();
     }
 
     function pilotInput() {
@@ -3698,7 +4591,6 @@
       flight.sparksUntil = performance.now() + 1600;
       const msg = t('cockpit.logs.brownout');
       logFlight(msg); crewToast(msg); // the log panel is not on screen: the toast is what the crew sees
-      radAudio.tone(180, 0.3, 'sawtooth', 0.05);
       renderFlightUI();
     }
 
@@ -3730,18 +4622,42 @@
         // Cutscenes have no spring-damper physics; allow up to 0.5s/frame so low-FPS / SwiftShader renders keep real-time pacing.
         c.t += Math.min(0.5, rawDt);
         const p = Math.min(1, c.t / c.duration);
-        if (c.kind === 'earthTransfer' && c.t >= c.separationAt && flight.vehicle) {
-          flight.vehicle.boosterDetached = true;
+        const fx = (c._sfx ||= {});
+        if (c.kind === 'earthTransfer') {
+          if (c.t < c.separationAt) {
+            radAudio.setRocketRoar(0.32);
+          } else {
+            if (!fx.sep) { fx.sep = true; radAudio.stopRocketRoar(); radAudio.sfxStageSep(); }
+            if (c.t >= c.separationAt + 0.6) radAudio.setRocketRoar(0.22);
+          }
+          if (c.t >= c.separationAt && flight.vehicle) flight.vehicle.boosterDetached = true;
+        }
+        if (c.kind === 'cabinDock') {
+          if (!fx.p1 && c.t >= 1.2) { fx.p1 = true; radAudio.sfxRcsPuff(); }
+          if (!fx.p2 && c.t >= 4.2) { fx.p2 = true; radAudio.sfxRcsPuff(); }
+          if (!fx.p3 && c.t >= 6.8) { fx.p3 = true; radAudio.sfxRcsPuff(); }
+          if (!fx.dock && c.t >= 8.2) { fx.dock = true; radAudio.sfxDockClamp(); }
         }
         if (c.kind === 'refuel') {
           flight.docked = c.t >= (c.approach ?? 0);
+          if (flight.docked && !fx.dock) { fx.dock = true; radAudio.sfxDockClamp(); }
           const transfer = refuelProgress(c);
+          radAudio.setPumpHum(transfer > 0 && transfer < 1 ? 0.55 : 0);
           flight.refuelDone = refuelTarget() * transfer;
           const eased = 1 - Math.pow(1 - transfer, 2);
           const pct = Math.round(c.fromPct + (c.toPct - c.fromPct) * eased);
           const pctEl = $('#cutscene-prop-pct'), fillEl = $('#cutscene-prop-fill');
           if (pctEl) pctEl.textContent = `${pct}%`;
           if (fillEl) fillEl.style.width = `${pct}%`;
+        }
+        if (c.kind === 'mars') {
+          if (c.t < 3.5) radAudio.setRocketRoar(0.28 * (1 - c.t / 3.5));
+          else if (c.t >= 15.5) radAudio.setRocketRoar(0.3);
+          else radAudio.stopRocketRoar();
+        }
+        if (c.kind === 'landing') {
+          radAudio.stopRocketRoar();
+          updateCockpitAudio();
         }
         window.dispatchEvent(new CustomEvent('astro:cockpit', { detail: flight }));
         updateFlightStepper();
@@ -3851,7 +4767,10 @@
             d.status = 'success'; flight.docked = true; flight.score += 10;
             logFlight(t('cockpit.logs.hardDock', { pct: flight.stability }));
             renderFlightUI();
-            window.setTimeout(() => { if (flight.active && flight.step === 2 && d.status === 'success') startRefuelCutscene(); }, 900);
+            // The orbital emergency already completed cabin approach; starting the
+            // earth-transfer cutscene here would replay the cabin transposition and
+            // re-enter this same docking stage in a loop.
+            window.setTimeout(() => { if (flight.active && flight.step === 2 && d.status === 'success') startRefuelSequence(); }, 900);
           } else if (d.fuel <= 0) {
             timeOutFlightPhase();
           }
@@ -3943,7 +4862,29 @@
       });
     }
 
+    function updateCockpitAudio() {
+      const descending = flight.active && flight.step === 3 && !flight.descentHold
+        && (flight.cutscene?.kind === 'landing' || flight.emergencyStep === 3);
+      if (descending && (!radAudio.landingAudioActive || radAudio.desiredMusic)) {
+        radAudio.desiredMusic = null;
+        radAudio.stopMusic();
+      }
+      const automatic = flight.cutscene?.kind === 'landing' ? flight.cutscene : null;
+      const progress = Math.max(0, Math.min(1, automatic ? automatic.t / automatic.duration : flight.progress / 100));
+      // Game-balance mix: fade out the wind as the engines take over, and taper both smoothly as the lander reaches safe touchdown speed.
+      const burn = Math.max(0, (progress - EDL_POWERED / EDL_END) / (1 - EDL_POWERED / EDL_END));
+      const speedFade = automatic
+        ? (progress > 0.62 ? Math.max(0, 1 - (progress - 0.62) / 0.38) : 1)
+        : Math.min(
+          flight.velocity < 18 ? Math.max(0.05, flight.velocity / 18) : 1,
+          progress > 0.72 ? Math.max(0.05, 1 - (progress - 0.72) / 0.28) : 1,
+        );
+      const wind = descending ? (flight.edlChuteDeployed ? 0.15 : 0.24) * (1 - burn) * speedFade : 0;
+      const retro = descending ? 0.28 * Math.min(1, burn * 4) * speedFade : 0;
+      radAudio.syncCockpitAudio(flight.active && Boolean(flight.breakers?.some(Boolean)), wind, retro, descending);
+    }
     function updateCockpitHUD() {
+      updateCockpitAudio();
       updateFlightStepper();
       $('#flight-progress-val').textContent = Math.round(flight.progress) + '%';
       const dockFuel = $('#port-dock-fuel');
@@ -4201,6 +5142,8 @@
           <div class="kir-stats"><span id="kir-time">${t('cockpit.cards.timeToTouchdown', { sec: MARS_BURN.duration })}</span><span id="kir-share">—</span><span id="kir-stars">${starsHtml(0)}</span></div>`;
       }
       $$('[data-hold]', box).forEach(btn => {
+        const holdLabels = { up: 'Up', down: 'Down', left: 'Left', right: 'Right', forward: 'Forward', back: 'Back' };
+        if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', holdLabels[btn.dataset.hold] || btn.dataset.hold || 'Control');
         btn.addEventListener('pointerdown', e => {
           e.preventDefault();
           try { btn.setPointerCapture(e.pointerId); } catch {}
@@ -4809,6 +5752,7 @@
     let guestSurface = false, shownControl = '', shownBuffs = '';
     function applySurface(o) {
       if (!net.isGuest || !o?.seed || o.active === false) return;
+      const landedFromCockpit = state.screen === 'cockpit' && flight.step === 3;
       flight.active = false;
       hideFlightCutscene();
       surf.timerSec = o.timerSec; surf.completed = new Set(o.completed); surf.control = o.control; surf.active = o.active;
@@ -4826,6 +5770,7 @@
         if (SITES_INFO[o.site]) state.site = o.site;
         showScreen('surface');
         radAudio.startSurfaceBed();
+        if (landedFromCockpit) radAudio.playTouchdown();
         window.dispatchEvent(new CustomEvent('astro:land', { detail: { site: state.site, crew: surf.activeCrew, seed: o.seed } }));
       }
       const buffSig = JSON.stringify({ b: state.run?.crewBuffs || null, n: state.run?.experiments?.length || 0 });

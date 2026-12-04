@@ -11,6 +11,12 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.6] - 2026-12-04
+- Add music volume and SFX toggles in Settings, top-bar settings shortcut on the Menu, and settings shortcut on the Mars EVA HUD (releasing pointer lock).
+- Add UI sound effects for rocket part attach/detach/errors, directional module navigation (silencing the zoom toggle), difficulty cards, forward/back navigation (including solo/multiplayer mode cards), and minigame taps, restarts, and star-scaled results.
+- Remove music during all cutscenes and in the cockpit, adding dedicated cutscene SFX (countdown, tower arm, liftoff roar, splashdown, stage separation, RCS puffs, docking clamp, propellant pump hum, touchdown), sporadic cockpit avionics/valve effects, and smoother Mars landing audio fade-out as velocity drops to safe touchdown speed.
+- Render compact single-line crew perk bars and omit the host note from the multiplayer room panel in the lobby.
+
 ## [1.17.5] - 2026-12-04
 - Replace crew perk descriptions with concise EVA ability summaries across EN/PT/ES and style `.crew-bio-card` as a compact single-line bar.
 - Invert the mission equipment counter label to `{{used}}/{{total}} Equipment` (`Equipamentos` / `Equipos`) and add audio/SFX/guide locale keys across EN/PT/ES.
