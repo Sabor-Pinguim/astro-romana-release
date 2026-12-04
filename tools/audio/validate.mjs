@@ -75,15 +75,17 @@ const report = (name, problems, summary) => {
 
 const manifest = JSON.parse(await readFile(path.join(AUDIO_DIR, 'manifest.json'), 'utf8'));
 
-for (const stem of manifest.stems) {
+for (const stem of [...manifest.stems, ...(manifest.cockpit ?? [])]) {
   const { problems, summary } = await checkWav(stem.file, stem);
   const playedFrames = stem.kind === 'loop' ? stem.loopFrames : stem.frames;
   if (Math.abs(playedFrames / stem.sampleRate - stem.durationS) > 1e-6) problems.push('durationS does not match the frame count');
   if (stem.kind === 'loop' && stem.frames !== stem.loopFrames + 1) problems.push('loop file should hold loopFrames + 1 frames');
-  try {
-    await access(path.join(ROOT, stem.data.csv));
-  } catch {
-    problems.push(`data file missing: ${stem.data.csv}`);
+  if (stem.data) {
+    try {
+      await access(path.join(ROOT, stem.data.csv));
+    } catch {
+      problems.push(`data file missing: ${stem.data.csv}`);
+    }
   }
   const env = stem.envelope;
   if (env) {

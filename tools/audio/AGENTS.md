@@ -11,6 +11,9 @@ Regras só desta pasta. Elas **somam** às do [AGENTS.md da raiz](../../AGENTS.m
 
   | Arquivo | Tipo | Uso no jogo |
   |---|---|---|
+  | `rad_prep_theme.wav` | loop, 44 s | Música sideral da tela inicial (Menu e Resultados) em Ré Lídio |
+  | `rad_flight_theme.wav` | loop, 44 s | Música sideral de voo (Launchpad, Cockpit até o pouso) em Ré Dórico |
+  | `rad_void_theme.wav` | loop, 44 s | Música sideral da construção do foguete (Planejador): base grave que respira e notas esparsas em Ré pentatônica menor |
   | `rad_surface_bed.wav` | loop, 40 s | Fundo na superfície de Marte |
   | `rad_storm_2024_05_20.wav` | único, 32 s | Tempestade solar real, por cima do fundo |
   | `geiger_click_<n>.wav` | únicos, 50 ms | Contador Geiger; a taxa segue a dose (parâmetros no `manifest.json`) |
