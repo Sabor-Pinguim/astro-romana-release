@@ -11,6 +11,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.17.4] - 2026-12-04
+- Increase stroke advance in the L-S2 rock drill minigame and re-record its guide clips across EN/PT/ES (keyboard and touch).
+- Replace the H-O2 brake icon with localized `STOP`/`PARAR` text across EN/PT/ES.
+- Add a square close (`×`) button flush with the top-right corner of the minigame guide popup.
+
 ## [1.17.3] - 2026-12-04
 - Generate offline sidereal themes (`rad_prep_theme.wav`, `rad_flight_theme.wav`, `rad_void_theme.wav`) from MSL RAD data and cockpit ambience/EDL loops (`cockpit_airflow.wav`, `cockpit_breaker_alert.wav`, `cockpit_descent.wav`, `cockpit_retrofire.wav`, `cockpit_touchdown.wav`), updating `tools/audio/` and `docs/audio.md`.
 

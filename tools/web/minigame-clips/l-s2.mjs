@@ -4,9 +4,9 @@ export default {
   level: 'easy',
   seed: 193,
   maxSeconds: 25,
-  speed: 1.5,
+  speed: 1,
+  touchKeys: { Space: '#lab-stage .mg-controls .button.primary' },
   async play(p) {
-    await p.move('#lab-stage .mg-controls .button.primary', { ms: 450 });
     await p.eval(() => window.LAB.open()); // the lab mounted the run before recording: start it again with the clip
     let last = -1;
     for (;;) {
@@ -18,7 +18,7 @@ export default {
       // Aim just before the middle of the band: the push lands a few milliseconds later.
       if (s.stroke !== last && s.phase >= (s.lo + s.hi) / 2 - 0.04 && s.phase < s.hi - 0.02) {
         last = s.stroke;
-        await p.down(); await p.wait(70); await p.up();
+        await p.press('Space', 70, 0);
       }
       await p.wait(8);
     }

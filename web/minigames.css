@@ -123,6 +123,9 @@
 :is(#minigame-dialog,#dev-exp-dialog).is-complete .minigame-line{margin:0 auto}
 :is(#minigame-dialog,#dev-exp-dialog).is-complete .minigame-fact{margin:4px auto 0;width:100%}
 #dev-exp-dialog.is-complete .minigame-complete > .button{display:none}
+.minigame-complete-close{position:absolute;inset-block-start:10px;inset-inline-end:10px;z-index:1;cursor:pointer}
+.minigame-fact-toggle{display:inline-block;margin-inline-start:.25em;padding:.2rem .1rem;border:0;background:none;color:var(--solar-amber);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.minigame-fact-toggle[hidden]{display:none}
 
 /* Completion card in #minigame-dialog (web/experiment-run.js) */
 .minigame-stars{display:block;margin-top:8px;font:700 1.6rem/1 var(--heading);letter-spacing:.16em;color:var(--solar-amber)}
@@ -228,14 +231,19 @@
 .mg-guide-pop{position:relative;z-index:1;display:grid;gap:8px;width:min(400px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;padding:12px 14px;color:var(--text-white);background:linear-gradient(150deg,var(--f3) 0 32%,var(--f1) 32%);clip-path:var(--chamfer);box-shadow:inset 3px 0 0 var(--solar-amber),0 18px 36px #07020fe6;transition:transform .32s cubic-bezier(.4,0,.2,1),opacity .26s ease;transform-origin:center}
 .mg-guide-backdrop.is-collapsing .mg-guide-pop{transform:translate(var(--collapse-x,0px),var(--collapse-y,0px)) scale(.08);opacity:0}
 .mg-guide-pop [hidden]{display:none!important}
-.mg-guide-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.mg-guide-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-right:34px}
 .mg-guide-title-wrap{display:grid;gap:2px;min-width:0}
 .mg-guide-eyebrow{font-size:.58rem}
 .mg-guide-title{font:700 .88rem/1.12 var(--heading);letter-spacing:.04em;text-transform:uppercase;color:var(--starlight-cream)}
 .mg-guide-head-right{display:flex;align-items:center;gap:6px;flex:none}
 .mg-guide-mech{padding:.26rem .5rem .26rem .6rem;font-size:.54rem;background:var(--f4);color:var(--solar-amber)}
-.mg-guide-close{flex:none;display:grid;place-items:center;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;border:0;font:700 .8rem/1 var(--heading);color:var(--bg-void);background:var(--mars-orange);clip-path:var(--hex);transition:background .12s}
+.mg-guide-close{position:absolute;top:0;right:0;z-index:2;flex:none;display:grid;place-items:center;width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border:0;border-radius:0;font:700 1.45rem/1 var(--heading);color:var(--bg-void);background:var(--mars-orange);clip-path:none;transition:background .12s;cursor:pointer}
 .mg-guide-close:hover,.mg-guide-close:focus-visible{outline:none;background:var(--starlight-cream)}
+
+/* Directional cockpit controls are spatial controls; keep their surfaces clean and
+   expose the keyboard hints through the button's accessible name instead. */
+.cockpit-deck .kir-ctrl button[data-hold]{font-size:0}
+.cockpit-deck .kir-ctrl button[data-hold] kbd{display:none}
 .mg-guide-stage{position:relative;aspect-ratio:220/96;width:100%;overflow:hidden;background:#11071f;border:1px solid #3a1a62}
 .mg-guide-media{display:block;width:100%;height:100%;object-fit:cover}
 /* A clip recorded from the game (assets/minigames): its own aspect ratio, never cropped, a wider popup. */
