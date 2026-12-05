@@ -24,16 +24,33 @@
   const POSE_VIEW_RAD = 0.55; // during a pose the chase camera swings to the front, this far off the face (3/4 view)
   const DEG = Math.PI / 180;
 
+  // Geometric low-poly SVG icons (24×24 viewBox, currentColor) — no system emojis.
+  const ICON_SVG = {
+    wave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M7 13V6l2-1v6m0-6V4l2-1v8m0-7V5l2-1v7m0-4l2 1v7l-2 5H8l-3-5 1-3 1 1zM18 5c2 2 2 5 0 7M20 3c3 3 3 8 0 11"/></svg>',
+    salute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M4 9l5-4h7l2 3H9L7 11m2 0h9l2 3-3 1h-7v5H7v-7z"/></svg>',
+    walk: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 14.5,5.5 12,8 9.5,5.5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M12 8v5l4 4 1 4M12 13l-4 4-2 4M7 12l5-2 5 2"/></svg>',
+    idle: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 14.5,5.5 12,8 9.5,5.5" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M8 10h8v5h-2v6h-4v-6H8z"/></svg>',
+    helena: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M12 3l4 6v6l-4-2-4 2V9zM8 15l-3 4h3M16 15l3 4h-3M12 16v5"/></svg>',
+    lucas: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M7 9l2 2-2 2M11 13h5M2 20h20"/></svg>',
+    oscar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M5 12a7 7 0 0 0 10 0l-5-5-5 5zm5 2v7M6 21h8M14 5c2.5 0 5 2.5 5 5M14 2c4.5 0 8 3.5 8 8"/></svg>',
+    maya: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M9 3h6M10 3v5l-5 9 2 4h10l2-4-5-9V3M7 15h10"/></svg>',
+    pose_reach: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M3 13l7-3 9-3 1 2-8 4 2 5-4 2-3-4-4 1zM18 3l3 1M20 11l3 1"/></svg>',
+    pose_horns: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M7 13V4h2v7h2V9h2v2h2V4h2v9l-2 7H9z"/></svg>',
+    pose_lean: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,5 14,7 12,9 10,7" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M4 5l4 6h8l4-6M9 11v9M15 11v9"/></svg>',
+    duo_frame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><polygon points="12,8 16,12 12,16 8,12" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    duo_lean: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="8,4 10,6 8,8 6,6" fill="currentColor"/><polygon points="16,4 18,6 16,8 14,6" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M6 20l2-10 4 4 4-4 2 10"/></svg>',
+    duo_cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" d="M5 5l14 14M19 5L5 19M4 8l4-4M16 4l4 4"/></svg>',
+  };
   const POSES = [
-    { id: 'pose_reach', icon: '🫵' },
-    { id: 'pose_horns', icon: '🤘' },
-    { id: 'pose_lean', icon: '🙌' },
-    { id: 'duo_frame', icon: '📸', duo: true },
-    { id: 'duo_lean', icon: '💞', duo: true },
-    { id: 'duo_cross', icon: '✊', duo: true },
+    { id: 'pose_reach', icon: 'pose_reach' },
+    { id: 'pose_horns', icon: 'pose_horns' },
+    { id: 'pose_lean', icon: 'pose_lean' },
+    { id: 'duo_frame', icon: 'duo_frame', duo: true },
+    { id: 'duo_lean', icon: 'duo_lean', duo: true },
+    { id: 'duo_cross', icon: 'duo_cross', duo: true },
   ];
   const POSE_BY_ID = Object.fromEntries(POSES.map(p => [p.id, p]));
-  const ACTION_ICON = { helena: '🪛', lucas: '💻', oscar: '📡', maya: '🧪' };
+  const ACTION_ICON = { helena: 'helena', lucas: 'lucas', oscar: 'oscar', maya: 'maya' };
   const BASIC = ['wave', 'salute', 'action'];
   /** A clip name another screen may send: a solo pose, or one partner's side of a duo pose. */
   const isPoseClip = name => typeof name === 'string'
@@ -252,7 +269,10 @@
       if (who === 'me') {
         learnFromPlayer(d.k, fromId);
         incomingOffer = { ...d, from: fromId, expiresAt: Date.now() + DUO_WINDOW_MS };
-        inviteBtn.textContent = `${POSE_BY_ID[d.k]?.icon || ''} ${t('emotes.duoInvite', { name: ctx.crewName(fromId), emote: label(d.k) })}`.trim();
+        const ico = ICON_SVG[POSE_BY_ID[d.k]?.icon] || '';
+        inviteBtn.replaceChildren();
+        if (ico) { const sp = document.createElement('span'); sp.className = 'duo-invite-ico'; sp.innerHTML = ico; inviteBtn.append(sp); }
+        inviteBtn.append(document.createTextNode(t('emotes.duoInvite', { name: ctx.crewName(fromId), emote: label(d.k) })));
         inviteBtn.hidden = false;
       } else if (who === 'ai' && !partnerBusy(o)) {
         startPartner(o, d.k, { x: d.x, z: d.z, yaw: d.yaw });
@@ -362,9 +382,9 @@
     const WHEEL_DEAD_PX = 18, WHEEL_AIM_PX = 60; // UI feel: dead zone and the cap on the captured-mouse aim vector (px)
     const wheelButtons = () => [...wheelEl.querySelectorAll('button')];
     function emotes() {
-      const list = [['wave', '👋'], ['salute', '🫡']];
+      const list = [['wave', 'wave'], ['salute', 'salute']];
       if (ACTION_ICON[s.crew]) list.push(['action', ACTION_ICON[s.crew], s.crew]);
-      list.push(['walk', '🚶'], ['idle', '🧍']);
+      list.push(['walk', 'walk'], ['idle', 'idle']);
       const near = nearestPartner();
       for (const p of POSES) if (learned.has(p.id)) list.push([p.id, p.icon, p.id, { duo: !!p.duo, off: !!p.duo && !near }]);
       return list.map(([kind, icon, key = kind, flags = {}]) => [kind, icon, label(key), flags]);
@@ -391,7 +411,10 @@
         b.style.setProperty('--a', `${i * 360 / wheel.list.length}deg`);
         b.classList.toggle('is-duo', !!flags.duo); b.classList.toggle('is-off', !!flags.off);
         if (flags.off) b.title = t('emotes.needPartner', { name: text });
-        b.append(icon);
+        const icoEl = document.createElement('span');
+        icoEl.className = 'emote-ico';
+        icoEl.innerHTML = ICON_SVG[icon] || '';
+        b.append(icoEl);
         const small = document.createElement('small'); small.textContent = text; b.append(small);
         wheelEl.append(b);
       });

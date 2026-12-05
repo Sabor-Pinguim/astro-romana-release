@@ -11,6 +11,25 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.18.2] - 2026-12-04
+
+- Integrate main with the cockpit audio branch and keep mission equipment placement compatible with saved assemblies.
+
+## [1.18.1] - 2026-12-03
+
+### Fixed
+- **Per-module mission equipment placement (`web/app.js`, `web/views.js`, `tools/web/mobile-audit.mjs`):** Tracked equipment per mission module (`rocket.habitatModules`, synced to `rocket.habitat`) so newly installed equipment is placed in the currently selected mission module instead of falling into lower modules, with per-module slot counters (`used / 4`) and index-aware module insertion/removal.
+- **Mission module part validation (`web/app.js`, `tools/web/mobile-audit.mjs`):** Validated mission module installations against `HABITAT_PARTS` instead of `category === 'equipment'`, fixing the "Unknown part." error when installing `cabin-ared-exercise` or `cabin-storm-shelter`.
+
+## [1.18.0] - 2026-12-03
+
+### Added
+- **In-game Support / Bug Report modal & SQLite persistence (`index.html`, `web/app.js`, `web/net.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`, `multiplayer/db.mjs`, `multiplayer/server.mjs`, `multiplayer/admin/{index.html,admin.js}`, `multiplayer/test/mission.test.mjs` — room server `1.1.5`):** Added a small floating Support button opening a bug report form (Screen dropdown auto-populated from current screen, Bug Type dropdown, Title, Description) backed by a new SQLite `support_tickets` table, rate-limited `POST /api/support`, authenticated `/api/admin/support` CRUD endpoints, and a dedicated **Support** tab in the Server Admin panel.
+
+### Changed
+- **Power deficit direct jump & highlight (`web/app.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`):** Updated the telemetry power deficit alert to instruct installing a solar array or generator in Mission Modules and jump directly to Mission Modules → Engineering while gently pulsing both power cards (`power-rosa-solar` and `power-mmrtg-kilopower`).
+- **Hard-only upper-stage propulsion customization (`web/app.js`, `web/views.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`, `tools/web/mobile-audit.mjs`):** Restricted editing/removing Stage 2 and adding extra propulsion stages (`+`) to Hard mode; on Easy and Normal, Stage 2 stays coupled automatically to Stage 1, zoom `↑`/`↓` arrows and keyboard `↑`/`↓` skip directly to the next editable module above/below, and clicking Stage 2 gently pulses Stage 1 (showing a short pairing toast after 2+ clicks).
+
 ## [1.17.6] - 2026-12-04
 - Add music volume and SFX toggles in Settings, top-bar settings shortcut on the Menu, and settings shortcut on the Mars EVA HUD (releasing pointer lock).
 - Add UI sound effects for rocket part attach/detach/errors, directional module navigation (silencing the zoom toggle), difficulty cards, forward/back navigation (including solo/multiplayer mode cards), and minigame taps, restarts, and star-scaled results.
@@ -29,6 +48,11 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ## [1.17.3] - 2026-12-04
 - Generate offline sidereal themes (`rad_prep_theme.wav`, `rad_flight_theme.wav`, `rad_void_theme.wav`) from MSL RAD data and cockpit ambience/EDL loops (`cockpit_airflow.wav`, `cockpit_breaker_alert.wav`, `cockpit_descent.wav`, `cockpit_retrofire.wav`, `cockpit_touchdown.wav`), updating `tools/audio/` and `docs/audio.md`.
+
+### Additional fixes from main (2026-12-03)
+- **Emote wheel custom geometric SVG icons (`web/emotes.js`, `web/emotes.css`):** Replaced all system emojis across basic emotes, role actions, and learned solo/duo poses with custom low-poly geometric SVG icons matching the game's visual identity.
+- **Lobby crew selection & singleplayer flow (`index.html`, `web/app.js`, `web/locales/{en,pt,es}.js`):** Removed `#crew-bio-card` from step 05 to eliminate vertical scroll on crew selection, restored automatic progression from Singleplayer mode straight to mission difficulty, and removed trailing `→` arrows from the Singleplayer/Multiplayer buttons.
+- **Minigame list scroll & H-S2 controls (`web/minigames.css`, `web/minigames/o-s1.css`, `web/minigames/h-s2.js`, `web/minigames/h-s2.css`):** Fixed `.mg-list` / `.os1-list` collapsing to a single visible item inside `fit-content` dialogs on landscape mobile, and removed the redundant directional pad / side controls column from Helena's precision landing minigame (`H-S2`).
 
 ## [1.17.2] - 2026-12-03
 - Enumerate propulsion combinations with the gameplay telemetry calculation and record Normal and Hard outcomes, including regression cases for oversized upper stages.

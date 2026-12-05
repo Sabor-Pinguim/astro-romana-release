@@ -84,7 +84,7 @@ export async function startServer(config = loadConfig(), { log = console.log, on
     } else {
       return headers;
     }
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, PATCH, DELETE, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
     headers['Access-Control-Max-Age'] = '600';
     return headers;
@@ -109,6 +109,19 @@ export async function startServer(config = loadConfig(), { log = console.log, on
       req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(Object.assign(new Error('bad json'), { status: 400 })); } });
       req.on('error', reject);
     });
+  }
+
+  const SUPPORT_SCREENS = ['menu', 'lobby', 'planner', 'launchpad', 'cockpit', 'surface', 'minigame', 'results', 'other'];
+  const SUPPORT_TYPES = ['visual', 'gameplay', 'multiplayer', 'audio', 'text', 'performance', 'other'];
+  const SUPPORT_STATUSES = ['open', 'in_progress', 'resolved'];
+  const supportRateByIp = new Map(); // ip → timestamps (ms)
+  function supportAllowed(ip, now = Date.now()) {
+    const key = ip || 'unknown';
+    const arr = (supportRateByIp.get(key) || []).filter(ts => now - ts < 10 * 60 * 1000);
+    if (arr.length >= 5) { supportRateByIp.set(key, arr); return false; }
+    arr.push(now);
+    supportRateByIp.set(key, arr);
+    return true;
   }
 
   const http = createServer(async (req, res) => {
@@ -261,6 +274,32 @@ export async function startServer(config = loadConfig(), { log = console.log, on
         if (resDel.deleted) db.logAdminAudit({ action: 'delete-mission', target: id, ip: adminIp });
         return json(req, res, resDel.deleted ? 200 : 404, resDel.deleted ? { ok: true } : { error: 'not-found' });
       }
+      if (path === '/api/admin/support' && get) {
+        const q = url.searchParams;
+        const status = SUPPORT_STATUSES.includes(q.get('status')) ? q.get('status') : 'all';
+        const screen = SUPPORT_SCREENS.includes(q.get('screen')) ? q.get('screen') : 'all';
+        const bugType = SUPPORT_TYPES.includes(q.get('bugType')) ? q.get('bugType') : 'all';
+        const limit = Math.min(200, Math.max(1, Math.trunc(Number(q.get('limit'))) || 100));
+        return json(req, res, 200, { tickets: db.listSupportTickets({ status, screen, bugType, limit }) });
+      }
+      const adminSup = /^\/api\/admin\/support\/(\d+)$/.exec(path);
+      if (adminSup) {
+        const id = Number(adminSup[1]);
+        if (req.method === 'PATCH') {
+          const body = await readBody(req).catch(() => null);
+          const status = String(body?.status || '').trim();
+          if (!SUPPORT_STATUSES.includes(status)) return json(req, res, 400, { error: 'bad-status' });
+          const resUpd = db.updateSupportTicketStatus(id, status);
+          if (resUpd.updated) db.logAdminAudit({ action: 'support-status', target: `#${id}`, detail: status, ip: adminIp });
+          return json(req, res, resUpd.updated ? 200 : 404, resUpd.updated ? { ok: true, id, status } : { error: 'not-found' });
+        }
+        if (req.method === 'DELETE') {
+          const resDel = db.deleteSupportTicket(id);
+          if (resDel.deleted) db.logAdminAudit({ action: 'support-delete', target: `#${id}`, ip: adminIp });
+          return json(req, res, resDel.deleted ? 200 : 404, resDel.deleted ? { ok: true } : { error: 'not-found' });
+        }
+        return json(req, res, 405, { error: 'method not allowed' });
+      }
       if (path === '/api/admin/maintenance' && req.method === 'POST') {
         const body = await readBody(req).catch(() => ({}));
         const enabled = body?.enabled === true;
@@ -310,6 +349,33 @@ export async function startServer(config = loadConfig(), { log = console.log, on
       }
       if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });
       return json(req, res, 403, { error: 'server-managed' });
+    }
+    if (path === '/api/support') {
+      if (req.method !== 'POST') return json(req, res, 405, { error: 'method not allowed' });
+      const clientIp = ipOf(req);
+      if (!supportAllowed(clientIp)) return json(req, res, 429, { error: 'rate-limited' });
+      const body = await readBody(req).catch(() => null);
+      if (!body || typeof body !== 'object') return json(req, res, 400, { error: 'bad-request' });
+      const screen = SUPPORT_SCREENS.includes(body.screen) ? body.screen : null;
+      const bugType = SUPPORT_TYPES.includes(body.bugType) ? body.bugType : null;
+      const title = String(body.title || '').trim();
+      const description = String(body.description || '').trim();
+      if (!screen || !bugType || title.length < 3 || description.length < 5) {
+        return json(req, res, 400, { error: 'invalid-fields' });
+      }
+      const created = db.createSupportTicket({
+        screen,
+        bugType,
+        title,
+        description,
+        gameVersion: body.gameVersion,
+        lang: body.lang,
+        playerName: body.playerName,
+        roomCode: body.roomCode,
+        viewport: body.viewport,
+        ip: clientIp,
+      });
+      return json(req, res, 201, { ok: true, id: created.id, createdAt: created.createdAt });
     }
     return json(req, res, 404, { error: 'not found' });
   }

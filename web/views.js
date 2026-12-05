@@ -1087,11 +1087,12 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
     g.userData.top = attach(hull, 'Attach_Top', 1);
     return g;
   }
-  // Older assemblies allocated equipment in inventory order.
+  // Each mission module owns its own slot array (`habitatModules[index]`), falling back to slicing `habitat`.
   async function habitat(r, parts, closed, index) {
     const file = parts[r.habitatId]?.file || HULL.habitat;
-    const mods = (r.habitat || []).filter((id, slot) =>
-      (r.habitatPlacement?.[id] ?? Math.floor(slot / HABITAT_SLOTS.length)) === index);
+    const mods = Array.isArray(r.habitatModules?.[index])
+      ? r.habitatModules[index]
+      : (Array.isArray(r.habitat) ? r.habitat.slice(index * HABITAT_SLOTS.length, (index + 1) * HABITAT_SLOTS.length) : []);
     const g = new THREE.Group(), hull = await hullOf(file, closed);
     const key = index === 0 ? 'habitat' : `habitat-${index}`;
     g.userData.module = key; g.add(hull);
@@ -1232,13 +1233,15 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   const navigation = document.getElementById('rocket-navigation');
   const upButton = document.getElementById('rocket-up'), downButton = document.getElementById('rocket-down');
   const t = (key, opts) => window.ASTRO_I18N?.t(key, opts) ?? key;
+  const editableLayout = () => layout.filter(item => !item.key.startsWith('stage-') || ui.state.difficulty === 'hard');
   function updateZoomControls() {
-    const index = layout.findIndex(item => item.key === focusKey);
+    const items = editableLayout();
+    const index = items.findIndex(item => item.key === focusKey);
     const zoomed = focusKey !== null;
     zoomButton.textContent = zoomed ? t('planner.zoomOut') : t('planner.zoomIn');
     zoomButton.setAttribute('aria-pressed', String(zoomed));
     navigation.hidden = !zoomed;
-    upButton.disabled = index < 0 || index >= layout.length - 1;
+    upButton.disabled = index < 0 || index >= items.length - 1;
     downButton.disabled = index <= 0;
   }
   window.addEventListener('astro:settings', updateZoomControls);
@@ -1246,8 +1249,9 @@ const isActive = id => document.getElementById(id)?.classList.contains('active')
   window.addEventListener('astro:stage-removed', e => { if (focusKey !== null) focusKey = e.detail; updateZoomControls(); });
   zoomButton.addEventListener('click', () => { focusKey = focusKey === null ? ui.selectedKey() : null; updateZoomControls(); });
   function moveFocus(delta) {
-    const index = layout.findIndex(item => item.key === focusKey);
-    const next = layout[index + delta];
+    const items = editableLayout();
+    const index = items.findIndex(item => item.key === focusKey);
+    const next = items[index + delta];
     if (next) ui.select(next.key);
   }
   upButton.addEventListener('click', () => moveFocus(1));

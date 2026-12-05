@@ -62,12 +62,28 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   detail      TEXT,
   created_at  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at   INTEGER NOT NULL,
+  screen       TEXT NOT NULL,
+  bug_type     TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'open',
+  game_version TEXT,
+  lang         TEXT,
+  player_name  TEXT,
+  room_code    TEXT,
+  viewport     TEXT,
+  ip           TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_missions_rank ON missions(team_score DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_missions_filter ON missions(difficulty, site, team_score DESC);
 CREATE INDEX IF NOT EXISTS idx_players_rank ON mission_players(score DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_players_name ON mission_players(player_name);
 CREATE INDEX IF NOT EXISTS idx_sec_created ON security_events(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_support_created ON support_tickets(status, created_at DESC);
 `;
 
 const where = ({ difficulty, site, players }) => {
@@ -156,6 +172,10 @@ export function openDatabase(dbPath = ':memory:') {
   const upsertWord = db.prepare('INSERT OR REPLACE INTO filter_words (word, kind, created_at) VALUES (?, ?, ?)');
   const delWord = db.prepare('DELETE FROM filter_words WHERE word = ?');
 
+  const insSupport = db.prepare('INSERT INTO support_tickets (created_at, screen, bug_type, title, description, status, game_version, lang, player_name, room_code, viewport, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const updSupportStatus = db.prepare('UPDATE support_tickets SET status = ? WHERE id = ?');
+  const delSupport = db.prepare('DELETE FROM support_tickets WHERE id = ?');
+
   const insSec = db.prepare('INSERT INTO security_events (type, ip, room_code, peer_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)');
   const pruneSec = db.prepare('DELETE FROM security_events WHERE id NOT IN (SELECT id FROM security_events ORDER BY id DESC LIMIT 2000)');
   const selSec = db.prepare('SELECT id, type, ip, room_code AS roomCode, peer_id AS peerId, detail, created_at AS createdAt FROM security_events ORDER BY id DESC LIMIT ?');
@@ -242,11 +262,45 @@ export function openDatabase(dbPath = ':memory:') {
     listAdminAudit(limit = 100) {
       return selAudit.all(Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 100)));
     },
+    createSupportTicket({ screen, bugType, title, description, gameVersion = null, lang = null, playerName = null, roomCode = null, viewport = null, ip = null, createdAt = Date.now() }) {
+      const info = insSupport.run(
+        createdAt,
+        String(screen).slice(0, 32),
+        String(bugType).slice(0, 32),
+        String(title).trim().slice(0, 120),
+        String(description).trim().slice(0, 2000),
+        'open',
+        gameVersion ? String(gameVersion).slice(0, 24) : null,
+        lang ? String(lang).slice(0, 12) : null,
+        playerName ? String(playerName).slice(0, 40) : null,
+        roomCode ? String(roomCode).slice(0, 16) : null,
+        viewport ? String(viewport).slice(0, 32) : null,
+        ip ? String(ip).slice(0, 64) : null,
+      );
+      return { id: Number(info.lastInsertRowid), createdAt };
+    },
+    listSupportTickets({ status = 'all', screen = 'all', bugType = 'all', limit = 100 } = {}) {
+      const clauses = [], params = [];
+      if (status && status !== 'all') { clauses.push('status = ?'); params.push(status); }
+      if (screen && screen !== 'all') { clauses.push('screen = ?'); params.push(screen); }
+      if (bugType && bugType !== 'all') { clauses.push('bug_type = ?'); params.push(bugType); }
+      const sqlWhere = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+      const lim = Math.min(300, Math.max(1, Math.trunc(Number(limit)) || 100));
+      return db.prepare(`SELECT id, created_at AS createdAt, screen, bug_type AS bugType, title, description, status, game_version AS gameVersion, lang, player_name AS playerName, room_code AS roomCode, viewport, ip FROM support_tickets ${sqlWhere} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...params, lim);
+    },
+    updateSupportTicketStatus(id, status) {
+      if (!['open', 'in_progress', 'resolved'].includes(status)) return { updated: false };
+      return { updated: updSupportStatus.run(status, Math.trunc(Number(id)) || 0).changes > 0 };
+    },
+    deleteSupportTicket(id) {
+      return { deleted: delSupport.run(Math.trunc(Number(id)) || 0).changes > 0 };
+    },
     stats() {
       return {
         missionsRecorded: db.prepare('SELECT COUNT(*) AS n FROM missions').get().n,
         activeBans: db.prepare('SELECT COUNT(*) AS n FROM bans').get().n,
         securityEvents: db.prepare('SELECT COUNT(*) AS n FROM security_events').get().n,
+        openSupportTickets: db.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE status != 'resolved'").get().n,
       };
     },
     close() { db.close(); },

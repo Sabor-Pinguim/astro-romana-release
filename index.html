@@ -307,7 +307,7 @@
             </div>
             <div class="mode-visual" id="mode-solo-visual" aria-hidden="true"></div>
             <div class="mode-cta-row">
-              <button class="button primary" type="button" id="mode-solo-btn" data-i18n="lobby.roomBrowser.playSoloBtn">Play Singleplayer →</button>
+              <button class="button primary" type="button" id="mode-solo-btn" data-i18n="lobby.roomBrowser.playSoloBtn">Play Singleplayer</button>
             </div>
           </article>
           <article class="setup-card mode-card" data-mode-card="multiplayer">
@@ -403,7 +403,7 @@
         <div class="dossier-grid">
           <div class="dossier-left">
             <div class="dossier-row"><span class="micro" data-i18n="lobby.setup.tabs.destination">Destination</span><strong id="crew-site-readout">Mars · Jezero Crater</strong></div>
-            <div class="dossier-block"><div class="block-label"><span class="micro" data-i18n="lobby.crewLabel">Crew</span><span class="tag" id="crew-count">1/4 PLAYERS</span></div><div class="crew-grid" id="crew-grid"></div><div class="crew-bio-card" id="crew-bio-card" data-i18n-dynamic></div><div class="room-panel" id="room-panel" aria-live="polite" hidden></div></div>
+            <div class="dossier-block"><div class="block-label"><span class="micro" data-i18n="lobby.crewLabel">Crew</span><span class="tag" id="crew-count">1/4 PLAYERS</span></div><div class="crew-grid" id="crew-grid"></div><div class="room-panel" id="room-panel" aria-live="polite" hidden></div></div>
           </div>
           <div class="dossier-right" id="crew-details" aria-labelledby="detail-name">
             <div class="detail-head"><span class="eyebrow" id="detail-kind">Crew member</span><h4 id="detail-name">Helena</h4><span id="detail-role"></span><p id="detail-desc"></p><div class="detail-status"><span class="micro" data-i18n="lobby.statusLabel">Status</span><strong id="detail-status"></strong></div></div>
@@ -956,6 +956,57 @@
       <span class="chat-unread" id="chat-unread" hidden>0</span>
     </button>
   </aside>
+  <button type="button" class="support-fab" id="support-open" data-i18n-title="support.openBtn" data-i18n-aria="support.openBtn" title="Report a bug / Support" aria-label="Report a bug / Support">
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 3l3 2v2h2l1 2-2 1v2l2 1-1 2h-2v1l-3 2-3-2v-1H5l-1-2 2-1v-2L4 9l1-2h2V5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter"/><path d="M10 7v6M7 10h6" stroke="currentColor" stroke-width="1.5"/></svg>
+  </button>
+  <dialog id="support-dialog" class="support-dialog" aria-labelledby="support-title">
+    <form class="dialog-inner support-form" id="support-form">
+      <div class="support-head">
+        <div>
+          <span class="eyebrow" data-i18n="support.eyebrow">Mission Support</span>
+          <h3 id="support-title" data-i18n="support.heading">Report a bug</h3>
+        </div>
+        <button type="button" class="button quiet" id="support-close" data-i18n="dev.closeBtn">Close</button>
+      </div>
+      <div class="support-row">
+        <label><span class="micro" data-i18n="support.screenLabel">Screen</span>
+          <select id="support-screen" required>
+            <option value="menu" data-i18n="support.screens.menu">Main Menu</option>
+            <option value="lobby" data-i18n="support.screens.lobby">Lobby &amp; Setup</option>
+            <option value="planner" data-i18n="support.screens.planner">Rocket Assembly</option>
+            <option value="launchpad" data-i18n="support.screens.launchpad">Launch Pad</option>
+            <option value="cockpit" data-i18n="support.screens.cockpit">Cockpit &amp; Flight</option>
+            <option value="surface" data-i18n="support.screens.surface">Mars Surface EVA</option>
+            <option value="minigame" data-i18n="support.screens.minigame">Minigame</option>
+            <option value="results" data-i18n="support.screens.results">Results &amp; Leaderboard</option>
+            <option value="other" data-i18n="support.screens.other">Other</option>
+          </select>
+        </label>
+        <label><span class="micro" data-i18n="support.typeLabel">Bug type</span>
+          <select id="support-type" required>
+            <option value="visual" data-i18n="support.types.visual">Visual / Layout</option>
+            <option value="gameplay" data-i18n="support.types.gameplay">Gameplay / Mechanics</option>
+            <option value="multiplayer" data-i18n="support.types.multiplayer">Multiplayer / Sync</option>
+            <option value="audio" data-i18n="support.types.audio">Audio</option>
+            <option value="text" data-i18n="support.types.text">Translation / Text</option>
+            <option value="performance" data-i18n="support.types.performance">Performance / Crash</option>
+            <option value="other" data-i18n="support.types.other">Other</option>
+          </select>
+        </label>
+      </div>
+      <label><span class="micro" data-i18n="support.titleLabel">Title</span>
+        <input id="support-title-input" class="mp-input" type="text" minlength="3" maxlength="120" required data-i18n-placeholder="support.titlePlaceholder" placeholder="Short summary of the issue">
+      </label>
+      <label><span class="micro" data-i18n="support.descLabel">Description</span>
+        <textarea id="support-desc" class="mp-input support-textarea" minlength="5" maxlength="2000" rows="4" required data-i18n-placeholder="support.descPlaceholder" placeholder="What happened and how to reproduce it?"></textarea>
+      </label>
+      <p class="support-status" id="support-status" role="status" aria-live="polite" data-i18n-dynamic hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button quiet" id="support-cancel" data-i18n="dev.closeBtn">Close</button>
+        <button type="submit" class="button primary" id="support-submit" data-i18n="support.submitBtn">Send report</button>
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="rotate-overlay" id="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
     <div class="rotate-card slab">

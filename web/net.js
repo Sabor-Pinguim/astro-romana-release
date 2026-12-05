@@ -265,6 +265,7 @@
     getLeaderboard: ({ tab = 'missions', difficulty = 'all', site = 'all', players = 'all', limit = 25 } = {}) =>
       apiJson(`/api/leaderboard?tab=${encodeURIComponent(tab)}&difficulty=${encodeURIComponent(difficulty)}&site=${encodeURIComponent(site)}&players=${encodeURIComponent(players)}&limit=${encodeURIComponent(limit)}`),
     submitScore: payload => apiJson('/api/leaderboard', { method: 'POST', body: JSON.stringify(payload) }),
+    submitSupport: payload => apiJson('/api/support', { method: 'POST', body: JSON.stringify(payload) }),
     recordSoloScore,
     getSoloLeaderboard,
   };

@@ -23,11 +23,6 @@
   .hs2-controls>.button{min-width:150px}
 }
 @media (max-height:500px) and (orientation:landscape){
-  dialog[data-exp="H-S2"] .mg-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);grid-template-rows:auto minmax(0,1fr) auto;align-items:center;gap:4px 10px}
-  dialog[data-exp="H-S2"] .mg-readout{grid-column:1/-1;grid-row:1}
-  dialog[data-exp="H-S2"] .hs2-canvas{grid-column:1;grid-row:2}
-  dialog[data-exp="H-S2"] .mg-legend{grid-column:1;grid-row:3}
-  dialog[data-exp="H-S2"] .hs2-controls{grid-column:2;grid-row:2/4;flex-direction:column;justify-content:center;gap:6px}
-  .hs2-pad button{width:38px;height:34px}
-  .hs2-controls>.button{min-height:36px;width:100%;min-width:0}
+  .hs2-controls{justify-content:center;gap:6px}
+  .hs2-controls>.button{min-height:36px;min-width:180px}
 }

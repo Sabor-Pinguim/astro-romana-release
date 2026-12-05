@@ -3,8 +3,12 @@
 .emote-wheel{--size:300px;position:absolute;z-index:7;left:50%;top:50%;width:var(--size);height:var(--size);translate:-50% -50%;container-type:size;background:#11071ff0;clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
 .emote-wheel.is-big{--size:min(410px,94vw,86dvh)}
 .emote-wheel[hidden]{display:none}
-.emote-wheel button{--a:0deg;--slot:28.7cqmin;--ring:32.7cqmin;position:absolute;left:50%;top:50%;width:var(--slot);height:var(--slot);translate:-50% -50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:10.7cqmin/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;color:var(--starlight-cream);background:var(--f3);clip-path:var(--hex);transform:rotate(var(--a)) translateY(calc(-1 * var(--ring))) rotate(calc(-1 * var(--a)));cursor:pointer}
-.emote-wheel.is-big button{--slot:17.6cqmin;--ring:37.6cqmin;font-size:6.6cqmin}
+.emote-wheel button{--a:0deg;--slot:28.7cqmin;--ring:32.7cqmin;position:absolute;left:50%;top:50%;width:var(--slot);height:var(--slot);translate:-50% -50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--starlight-cream);background:var(--f3);clip-path:var(--hex);transform:rotate(var(--a)) translateY(calc(-1 * var(--ring))) rotate(calc(-1 * var(--a)));cursor:pointer}
+.emote-wheel.is-big button{--slot:17.6cqmin;--ring:37.6cqmin;gap:2px}
+.emote-ico{display:inline-flex;align-items:center;justify-content:center;width:10.4cqmin;height:10.4cqmin;flex:none}
+.emote-wheel.is-big .emote-ico{width:6.6cqmin;height:6.6cqmin}
+.emote-ico svg,.duo-invite-ico svg{display:block;width:100%;height:100%}
+.duo-invite-ico{display:inline-flex;width:18px;height:18px;flex:none}
 .emote-wheel button small{max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 max(.46rem,2.5cqmin) var(--heading);letter-spacing:.08em;text-transform:uppercase}
 .emote-wheel.is-big button small{font-size:max(.42rem,2.1cqmin)}
 .emote-wheel button.on{color:var(--bg-void);background:var(--solar-amber)}
