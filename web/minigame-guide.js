@@ -201,6 +201,10 @@
     state.button.setAttribute('aria-label', label);
     state.button.title = label;
     state.button.textContent = t('guide.btnLabel');
+    if (state.pop?._refs?.closeBtn) {
+      state.pop._refs.closeBtn.setAttribute('aria-label', t('guide.closeAria'));
+      state.pop._refs.closeBtn.title = t('guide.closeAria');
+    }
   }
 
   function syncDismissHint(state) {
@@ -238,7 +242,16 @@
 
     const actions = el('div', 'mg-guide-head-right');
     const mechBadge = el('span', 'tag mg-guide-mech');
+    const closeBtn = el('button', 'mg-guide-close', '×');
+    closeBtn.type = 'button';
+    closeBtn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (performance.now() >= state.unlockAt) close(state.slot);
+    });
+    closeBtn.setAttribute('aria-label', t('guide.closeAria'));
     actions.append(mechBadge);
+    actions.append(closeBtn);
     head.append(titleWrap, actions);
 
     const stage = el('div', 'mg-guide-stage');
@@ -269,7 +282,7 @@
 
     pop.append(head, stage, desc, tip, foot);
     backdrop.append(pop);
-    pop._refs = { eyebrow, title, mechBadge, stage, img, still, playBtn, anim, previewTag, desc, tip, dismissHint };
+    pop._refs = { eyebrow, title, mechBadge, closeBtn, stage, img, still, playBtn, anim, previewTag, desc, tip, dismissHint };
     state.backdrop = backdrop;
     return pop;
   }

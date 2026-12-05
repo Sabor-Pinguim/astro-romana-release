@@ -221,7 +221,7 @@ window.ASTRO_LAUNCHPAD = (lift = { ok: true, accel: 1 }) => new Promise(async re
     if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
     finish();
   };
-  const finish = () => { if (done) return; done = true; removeEventListener('keydown', onKey); $id('launchpad-fade').classList.add('on'); setTimeout(() => { releaseRenderer(); resolve(); }, reduce ? 0 : 350); };
+  const finish = () => { if (done) return; done = true; window.ASTRO_SFX?.stopCutsceneLoops?.(); removeEventListener('keydown', onKey); $id('launchpad-fade').classList.add('on'); setTimeout(() => { releaseRenderer(); resolve(); }, reduce ? 0 : 350); };
   $id('launchpad-skip').onclick = finish;
   addEventListener('keydown', onKey);
 
@@ -256,20 +256,27 @@ window.ASTRO_LAUNCHPAD = (lift = { ok: true, accel: 1 }) => new Promise(async re
   const mid = new THREE.Vector3(), cabin = new THREE.Vector3(), look = new THREE.Vector3(), into = new THREE.Vector3();
   const R = v.height * 1.15 + 4;
   const lights = lift.ok || lift.reason === 'low-twr', accel = lift.ok ? Math.max(.05, lift.accel ?? 1) : 0;
-  let tSec = reduce ? COUNT : 0, last = performance.now(), flyFrom = null, lookFrom = null;
+  let tSec = reduce ? COUNT : 0, last = performance.now(), flyFrom = null, lookFrom = null, lastBeep = COUNT + 1, armPlayed = false;
   function frame(now) {
-    if (done || !screen.classList.contains('active')) return;
+    if (done || !screen.classList.contains('active')) { window.ASTRO_SFX?.stopCutsceneLoops?.(); return; }
     requestAnimationFrame(frame);
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; tSec += dt; // rAF time can precede performance.now()
     if (window.ASTRO_LAUNCH_PAUSE) tSec -= dt; // tests: hold the moment
     if (window.ASTRO_LAUNCH_JUMP != null) { tSec = window.ASTRO_LAUNCH_JUMP; window.ASTRO_LAUNCH_JUMP = null; } // tests: jump in time
     countdownText(tSec, lift);
+    const leftBeep = Math.max(0, Math.ceil(COUNT - tSec));
+    if (leftBeep < lastBeep && leftBeep <= COUNT) {
+      lastBeep = leftBeep;
+      window.ASTRO_SFX?.countdownBeep?.(leftBeep === 0);
+    }
+    if (!armPlayed && tSec >= COUNT - 5) { armPlayed = true; window.ASTRO_SFX?.armRetract?.(); }
     const zero = Math.max(0, tSec - COUNT), lit = lights ? zero : 0, climb = Math.max(0, lit - .8);
     v.rocket.position.y = base + climb * climb * .9 * accel; // slow at first, then faster; the net thrust sets the pace
     // Tower arm swings away at T−5.
     v.arm.rotation.y = -Math.min(1, Math.max(0, (tSec - (COUNT - 5)) / 2)) * 1.4;
     // Ignition: plume, glow, smoke. A rocket too heavy to lift strains on the pad until the engines shut down.
     const flame = Math.min(1, lit / .6) * (lift.ok ? 1 : Math.max(0, Math.min(1, (PAD_BURN - lit) / .6)));
+    window.ASTRO_SFX?.setRocketRoar?.(flame);
     v.rocket.position.x = lift.ok || reduce ? 0 : (Math.random() - .5) * .05 * flame;
     v.plume.scale.set(flame, flame * (1 + .08 * Math.sin(now * .05)), flame);
     v.glow.position.set(0, v.rocket.position.y + stackGroup.userData.minY - .5, 0); v.glow.intensity = flame * (28 + 6 * Math.sin(now * .04));
@@ -401,7 +408,7 @@ window.ASTRO_SPLASHDOWN = (info = {}) => new Promise(async resolve => {
     if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
     finish();
   };
-  const finish = () => { if (done) return; done = true; removeEventListener('keydown', onKey); $id('launchpad-fade').classList.add('on'); setTimeout(() => { releaseRenderer(); resolve(); }, reduce ? 0 : 350); };
+  const finish = () => { if (done) return; done = true; window.ASTRO_SFX?.stopCutsceneLoops?.(); removeEventListener('keydown', onKey); $id('launchpad-fade').classList.add('on'); setTimeout(() => { releaseRenderer(); resolve(); }, reduce ? 0 : 350); };
   $id('launchpad-skip').onclick = finish;
   addEventListener('keydown', onKey);
   const end = SPLASH.fall + SPLASH.hold;
@@ -473,6 +480,8 @@ window.ASTRO_SPLASHDOWN = (info = {}) => new Promise(async resolve => {
     cab.localToWorld(top.set(0, v.towerY, 0));
     v.clip.setFromNormalAndCoplanarPoint(up.negate(), top);
     count.textContent = splashed ? t('launch.pad.splashdown') : t('launch.pad.abort');
+    if (splashed && !v._splashedSfx) { v._splashedSfx = true; window.ASTRO_SFX?.splashdown?.(); }
+    if (!splashed) v._splashedSfx = false;
     // Camera: follows the capsule down with the canopies in frame, then settles low over the water.
     const a = .7 + tSec * .05, dist = (splashed ? 7 : 9) / Math.min(1, camera.aspect * 1.4); // narrow screens: step back
     look.set(0, splashed ? .4 : v.craft.position.y + 2.4, 0);

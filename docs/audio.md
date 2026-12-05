@@ -12,6 +12,35 @@ The audio is generated **ahead of time**, outside the game. The game only plays 
 
 ## The sounds
 
+### Pre-EVA preparation theme: `rad_prep_theme.wav` (44 s loop)
+
+Four quiet sols (1 to 5 May 2024) compressed into 44 s, sonified as an instrumental D Lydian sidereal theme for the Menu, Lobby, and Planner screens.
+
+| Data | Sound |
+|---|---|
+| Detector B dose rate (sampled every 0.5 s) | Main sidereal synth melody quantized to D Lydian; brightness responds to local dose deltas |
+| Detector E readings above the smoothed trend | Crystalline counter-notes panned right |
+| Smoothed detector-B diurnal curve | Warm D Lydian cosmic pad chord opening and brightness |
+
+### Spaceflight theme: `rad_flight_theme.wav` (44 s loop)
+
+Forty-eight hours around the 20 May 2024 solar event compressed into 44 s on a log scale, sonified as an instrumental D Dorian propulsive theme for the Launchpad and Cockpit phases.
+
+| Data | Sound |
+|---|---|
+| `log(detector B dose rate)` (sampled every 0.25 s) | Propulsive D Dorian synth arpeggio |
+| `log(detector E dose rate)` (sampled every 0.75 s) | High shimmer counter-notes panned right |
+| Smoothed log dose curve | D Dorian cosmic pad opening and D2/A2 orbital bass pulse |
+
+### Deep-space void base: `rad_void_theme.wav` (44 s loop)
+
+Four quiet sols (1 to 5 May 2024) compressed into 44 s as a sparse, deep breathing base for the **Planner** (rocket construction) screen, with long stretches of space between distant notes.
+
+| Data | Sound |
+|---|---|
+| Smoothed detector-B diurnal curve × 3-cycle breathing wave | Minimalist D2/A2/D3 base swell and filtered cosmic air that rises and fades |
+| Detector B dose rate (sampled sparsely every 2.0 s, skipping repeats) | Distant, reverberant D minor pentatonic synth notes |
+
 ### Surface ambience: `rad_surface_bed.wav` (40 s loop)
 
 Four quiet sols (1 to 5 May 2024) compressed into 40 s, that is, one sol every 10 s.
@@ -71,3 +100,16 @@ The press figures ("8,100 micrograys") do not match the data. Check the ⚠ mark
 - **Game integration:** `web/app.js` plays the ambience and the Geiger clicks on the surface (`radAudio`; the click numbers are copied from the manifest into `GEIGER`, because `file://` cannot fetch it, and the surface uses the quiet dose, ~0.5 clicks/s), and the storm once at the solar storm event on the way to Mars (`radAudio.storm`, [rocket-consequences.md](rocket-consequences.md)), under the Mars arrival cutscene: it swells in over 4 s to 30% volume and fades out before the cutscene ends, or in 1.5 s if it is skipped (`STORM_FADE`, game mix values; never an abrupt start). The dose meter is not synced to `stems[1].envelope` yet.
 - **Trip to Mars:** CDAWeb has no RAD data from the cruise (2011–2012). If the game wants a cruise sound, the data has to come from the PDS archive.
 - **Listen and tune:** validation checks format, volume and the loop seam, not whether it sounds good. The volumes and the key are `game-balance` and can change freely.
+### Ambiente e alertas do cockpit
+
+- `cockpit_airflow.wav` é um loop de 8 s que simula ventilação e o zumbido dos equipamentos.
+- `cockpit_breaker_alert.wav` é um loop de 4 s com três bipes, repetido enquanto houver um disjuntor desarmado.
+- Os dois efeitos são fictícios, gerados offline e controlados pela opção de efeitos sonoros.
+
+### Descida e toque do solo
+
+- `cockpit_descent.wav` traz vento turbulento em volume baixo. Ele perde força quando o paraquedas abre e na aproximação final.
+- `cockpit_retrofire.wav` entra quando os retropropulsores acendem, com graves e um ruído de combustão pulsante. Os dois loops duram 24 segundos, com uma sobreposição de dois segundos na emenda.
+- Durante o pouso, a trilha musical fica em silêncio e o volume dos dois loops acompanha a descida.
+- Quando a EVA começa a carregar, o vento e os retropropulsores somem gradualmente em 1,4 s.
+- `cockpit_touchdown.wav` marca o contato do trem de pouso com o solo. Os sons são efeitos fictícios gerados offline.

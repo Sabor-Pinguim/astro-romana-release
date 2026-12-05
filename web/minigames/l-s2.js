@@ -16,12 +16,12 @@
   const HOLE_MM = 16; // real (GE6): holes 1.6 cm wide
   // game-balance: advance per good blow (mm), beat factor and band factor of each rock.
   const ROCKS = {
-    crust: { adv: 2.6, tempo: 0.9, win: 1.1 },
-    sandstone: { adv: 2.1, tempo: 1, win: 1 },
-    mudstone: { adv: 1.8, tempo: 1.08, win: 0.95 },
-    bedrock: { adv: 1.4, tempo: 1.18, win: 0.85 },
+    crust: { adv: 9.5, tempo: 0.9, win: 1.1 },
+    sandstone: { adv: 8, tempo: 1, win: 1 },
+    mudstone: { adv: 7, tempo: 1.08, win: 0.95 },
+    bedrock: { adv: 6.25, tempo: 1.18, win: 0.85 },
   };
-  const LOOSE = { adv: 1.6, armTempo: 1.35 }; // game-balance: loose soil with the arm pressing down
+  const LOOSE = { adv: 6.75, armTempo: 1.35 }; // game-balance: loose soil with the arm pressing down
   const SWAP_S = 1.6; // game-balance: seconds to fit a spare bit
 
   // game-balance (plan §5.3) except goal: depth in mm (real maximum 50 mm, GE6); period: seconds per stroke;

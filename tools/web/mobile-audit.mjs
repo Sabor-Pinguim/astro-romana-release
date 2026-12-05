@@ -307,10 +307,13 @@ async function runAudit(cdp, baseUrl, viewports) {
         const gapControlsAtLimit = gapControls.length === 3 && gapControls.every(button => button.disabled);
         click('#stack-overlay [data-insert]');
         const insertionBlockedAtLimit = r.missionModules === 3 && r.stages.length === 1;
+        click('[data-mission-module="habitat-1"]');
         click('[data-part="comm-electra-marco"]');
+        click('[data-mission-module="habitat"]');
         click('[data-part="comm-dsoc-laser"]');
         click('[data-part="edl-aspire-loftid"]');
         click('[data-part="edl-trn-medli2"]');
+        click('[data-mission-module="habitat-2"]');
         click('[data-part="comm-electra-marco"]');
         const placedInSelectedModule = ASTRO.selectedKey() === 'habitat-2'
           && r.habitatModules[0].length === 1

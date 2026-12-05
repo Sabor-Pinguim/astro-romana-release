@@ -11,6 +11,10 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 
 ---
 
+## [1.18.2] - 2026-12-04
+
+- Integrate main with the cockpit audio branch and keep mission equipment placement compatible with saved assemblies.
+
 ## [1.18.1] - 2026-12-03
 
 ### Fixed
@@ -26,9 +30,26 @@ Versioning rules (per [AGENTS.md](AGENTS.md#10-git-versionamento-e-changelog)):
 - **Power deficit direct jump & highlight (`web/app.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`):** Updated the telemetry power deficit alert to instruct installing a solar array or generator in Mission Modules and jump directly to Mission Modules → Engineering while gently pulsing both power cards (`power-rosa-solar` and `power-mmrtg-kilopower`).
 - **Hard-only upper-stage propulsion customization (`web/app.js`, `web/views.js`, `web/styles.css`, `web/locales/{en,pt,es}.js`, `tools/web/mobile-audit.mjs`):** Restricted editing/removing Stage 2 and adding extra propulsion stages (`+`) to Hard mode; on Easy and Normal, Stage 2 stays coupled automatically to Stage 1, zoom `↑`/`↓` arrows and keyboard `↑`/`↓` skip directly to the next editable module above/below, and clicking Stage 2 gently pulses Stage 1 (showing a short pairing toast after 2+ clicks).
 
-## [1.17.3] - 2026-12-03
+## [1.17.6] - 2026-12-04
+- Add music volume and SFX toggles in Settings, top-bar settings shortcut on the Menu, and settings shortcut on the Mars EVA HUD (releasing pointer lock).
+- Add UI sound effects for rocket part attach/detach/errors, directional module navigation (silencing the zoom toggle), difficulty cards, forward/back navigation (including solo/multiplayer mode cards), and minigame taps, restarts, and star-scaled results.
+- Remove music during all cutscenes and in the cockpit, adding dedicated cutscene SFX (countdown, tower arm, liftoff roar, splashdown, stage separation, RCS puffs, docking clamp, propellant pump hum, touchdown), sporadic cockpit avionics/valve effects, and smoother Mars landing audio fade-out as velocity drops to safe touchdown speed.
+- Render compact single-line crew perk bars and omit the host note from the multiplayer room panel in the lobby.
 
-### Fixed
+## [1.17.5] - 2026-12-04
+- Replace crew perk descriptions with concise EVA ability summaries across EN/PT/ES and style `.crew-bio-card` as a compact single-line bar.
+- Invert the mission equipment counter label to `{{used}}/{{total}} Equipment` (`Equipamentos` / `Equipos`) and add audio/SFX/guide locale keys across EN/PT/ES.
+- Respect per-module `habitatPlacement` when rendering 3D mission equipment mounts in `web/views.js`.
+
+## [1.17.4] - 2026-12-04
+- Increase stroke advance in the L-S2 rock drill minigame and re-record its guide clips across EN/PT/ES (keyboard and touch).
+- Replace the H-O2 brake icon with localized `STOP`/`PARAR` text across EN/PT/ES.
+- Add a square close (`×`) button flush with the top-right corner of the minigame guide popup.
+
+## [1.17.3] - 2026-12-04
+- Generate offline sidereal themes (`rad_prep_theme.wav`, `rad_flight_theme.wav`, `rad_void_theme.wav`) from MSL RAD data and cockpit ambience/EDL loops (`cockpit_airflow.wav`, `cockpit_breaker_alert.wav`, `cockpit_descent.wav`, `cockpit_retrofire.wav`, `cockpit_touchdown.wav`), updating `tools/audio/` and `docs/audio.md`.
+
+### Additional fixes from main (2026-12-03)
 - **Emote wheel custom geometric SVG icons (`web/emotes.js`, `web/emotes.css`):** Replaced all system emojis across basic emotes, role actions, and learned solo/duo poses with custom low-poly geometric SVG icons matching the game's visual identity.
 - **Lobby crew selection & singleplayer flow (`index.html`, `web/app.js`, `web/locales/{en,pt,es}.js`):** Removed `#crew-bio-card` from step 05 to eliminate vertical scroll on crew selection, restored automatic progression from Singleplayer mode straight to mission difficulty, and removed trailing `→` arrows from the Singleplayer/Multiplayer buttons.
 - **Minigame list scroll & H-S2 controls (`web/minigames.css`, `web/minigames/o-s1.css`, `web/minigames/h-s2.js`, `web/minigames/h-s2.css`):** Fixed `.mg-list` / `.os1-list` collapsing to a single visible item inside `fit-content` dialogs on landscape mobile, and removed the redundant directional pad / side controls column from Helena's precision landing minigame (`H-S2`).

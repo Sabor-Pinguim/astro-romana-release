@@ -7,6 +7,88 @@
   },
   "stems": [
     {
+      "id": "rad_prep_theme",
+      "file": "rad_prep_theme.wav",
+      "kind": "loop",
+      "role": "Pre-EVA preparation music (Menu, Lobby, Planner): D Lydian sidereal melody from quiet-sol RAD data",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 1056001,
+      "loopFrames": 1056000,
+      "durationS": 44,
+      "data": {
+        "csv": "references/datasets/msl-rad/quiet_2024-05-01.csv",
+        "startUtc": "2024-05-01T00:12:10Z",
+        "endUtc": "2024-05-05T02:50:30.976Z",
+        "sols": 4,
+        "realSecondsPerAudioSecond": 8070.5
+      },
+      "mapping": [
+        "Detector B dose rate sampled every 1 s → D Lydian synth melody (normalized 5th–95th percentile)",
+        "Detector E readings above the smoothed trend → crystalline counter-notes panned right",
+        "Smoothed detector-B diurnal curve → D Lydian cosmic pad chord opening and brightness"
+      ],
+      "notes": 60,
+      "levels": {
+        "peakDb": -6.7,
+        "rmsDb": -20
+      }
+    },
+    {
+      "id": "rad_flight_theme",
+      "file": "rad_flight_theme.wav",
+      "kind": "loop",
+      "role": "Spaceflight music (Launchpad, Cockpit): D Dorian propulsive melody from the 20 May 2024 RAD curve",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 1056001,
+      "loopFrames": 1056000,
+      "durationS": 44,
+      "data": {
+        "csv": "references/datasets/msl-rad/storm_2024-05-20.csv",
+        "startUtc": "2024-05-19T12:08:37Z",
+        "endUtc": "2024-05-22T17:00:12.833Z",
+        "realSecondsPerAudioSecond": 6288.5
+      },
+      "mapping": [
+        "log(detector B dose rate) sampled every 0.25 s → D Dorian propulsive synth arpeggio",
+        "log(detector E dose rate) sampled every 0.75 s → high shimmer counter-notes panned right",
+        "Smoothed log dose curve → D Dorian cosmic pad opening and D2/A2 orbital bass pulse"
+      ],
+      "notes": 256,
+      "levels": {
+        "peakDb": -3.1,
+        "rmsDb": -19
+      }
+    },
+    {
+      "id": "rad_void_theme",
+      "file": "rad_void_theme.wav",
+      "kind": "loop",
+      "role": "Sparse deep-space base: breathing D2/A2/D3 swell and distant minor-pentatonic notes from quiet-sol RAD data",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 1056001,
+      "loopFrames": 1056000,
+      "durationS": 44,
+      "data": {
+        "csv": "references/datasets/msl-rad/quiet_2024-05-01.csv",
+        "startUtc": "2024-05-01T00:12:10Z",
+        "endUtc": "2024-05-05T02:50:30.976Z",
+        "sols": 4,
+        "realSecondsPerAudioSecond": 8070.5
+      },
+      "mapping": [
+        "Smoothed detector-B diurnal curve × 3-cycle breathing wave → D2/A2/D3 base swell and filtered cosmic air",
+        "Detector B dose rate sampled sparsely every 2 s (skipping repeats) → distant D minor pentatonic synth notes"
+      ],
+      "notes": 21,
+      "levels": {
+        "peakDb": -7,
+        "rmsDb": -22
+      }
+    },
+    {
       "id": "rad_surface_bed",
       "file": "rad_surface_bed.wav",
       "kind": "loop",
@@ -206,6 +288,57 @@
           164.9
         ]
       }
+    }
+  ],
+  "cockpit": [
+    {
+      "file": "cockpit_airflow.wav",
+      "role": "Fictional cabin fans and equipment hum",
+      "kind": "loop",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 192001,
+      "loopFrames": 192000,
+      "durationS": 8
+    },
+    {
+      "file": "cockpit_breaker_alert.wav",
+      "role": "Fictional electrical fault alarm",
+      "kind": "loop",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 96001,
+      "loopFrames": 96000,
+      "durationS": 4
+    },
+    {
+      "file": "cockpit_descent.wav",
+      "role": "Fictional aerodynamic rush",
+      "kind": "loop",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 576001,
+      "loopFrames": 576000,
+      "durationS": 24
+    },
+    {
+      "file": "cockpit_retrofire.wav",
+      "role": "Fictional retro-engine combustion",
+      "kind": "loop",
+      "sampleRate": 24000,
+      "channels": 2,
+      "frames": 576001,
+      "loopFrames": 576000,
+      "durationS": 24
+    },
+    {
+      "file": "cockpit_touchdown.wav",
+      "role": "Fictional landing gear contact",
+      "kind": "one-shot",
+      "sampleRate": 44100,
+      "channels": 1,
+      "frames": 52920,
+      "durationS": 1.2
     }
   ],
   "geiger": {

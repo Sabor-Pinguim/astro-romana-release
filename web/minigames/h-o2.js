@@ -193,7 +193,7 @@
     };
     buttons.pulsePos.innerHTML = ICONS.pulsePos;
     buttons.tapPos.innerHTML = ICONS.tapPos;
-    brakeBtn.innerHTML = ICONS.brake;
+    brakeBtn.textContent = host.t('brakeLabel');
     buttons.tapNeg.innerHTML = ICONS.tapNeg;
     buttons.pulseNeg.innerHTML = ICONS.pulseNeg;
 
